@@ -7,7 +7,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Test)
 
 qt_add_executable(NEXUS-Explorer WIN32
     src/main.cpp
@@ -27,3 +27,15 @@ else()
 endif()
 
 install(TARGETS NEXUS-Explorer RUNTIME DESTINATION bin)
+
+include(CTest)
+if(BUILD_TESTING)
+    qt_add_executable(tst_FileOperations
+        tests/tst_FileOperations.cpp
+        src/FileOperations.cpp
+        src/FileOperations.h
+    )
+    target_link_libraries(tst_FileOperations PRIVATE Qt6::Test Qt6::Widgets)
+    target_include_directories(tst_FileOperations PRIVATE src)
+    add_test(NAME FileOperations COMMAND tst_FileOperations)
+endif()
