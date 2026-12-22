@@ -14,6 +14,7 @@
 #include <QFileSystemModel>
 #include <QHeaderView>
 #include <QInputDialog>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -221,8 +222,16 @@ void MainWindow::showContextMenu(const QPoint &position)
     else if (chosen == hash && !path.isEmpty()) {
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly)) { QMessageBox::warning(this, "Hash", file.errorString()); return; }
-        const QByteArray digest = QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256).toHex();
-        QMessageBox::information(this, "SHA-256", QString::fromLatin1(digest));
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        while (!file.atEnd()) {
+            const QByteArray chunk = file.read(1024 * 1024);
+            if (chunk.isEmpty() && file.error() != QFileDevice::NoError) {
+                QMessageBox::warning(this, "Hash", file.errorString());
+                return;
+            }
+            hash.addData(chunk);
+        }
+        QMessageBox::information(this, "SHA-256", QString::fromLatin1(hash.result().toHex()));
     }
 }
 
@@ -235,7 +244,16 @@ void MainWindow::calculateSelectedHash()
     const QString path = m_fileModel->filePath(view->selectionModel()->selectedRows().first());
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) { QMessageBox::warning(this, "Hash", file.errorString()); return; }
-    QMessageBox::information(this, "SHA-256", QString::fromLatin1(QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256).toHex()));
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    while (!file.atEnd()) {
+        const QByteArray chunk = file.read(1024 * 1024);
+        if (chunk.isEmpty() && file.error() != QFileDevice::NoError) {
+            QMessageBox::warning(this, "Hash", file.errorString());
+            return;
+        }
+        hash.addData(chunk);
+    }
+    QMessageBox::information(this, "SHA-256", QString::fromLatin1(hash.result().toHex()));
 }
 
 void MainWindow::launchTerminal()
