@@ -72,11 +72,16 @@ void MainWindow::createUi()
     toolbar->setMovable(false);
     for (const QString &name : {"New folder", "New file", "Copy file", "Move item", "Delete item", "Copy path", "Terminal", "Git status", "Hash file", "Theme"}) {
         QAction *action = toolbar->addAction(name);
+        if (name == "New file") action->setShortcut(QKeySequence::New);
+        else if (name == "Copy path") action->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C));
+        else if (name == "Git status") action->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
+        else if (name == "Hash file") action->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_H));
+        addAction(action);
         connect(action, &QAction::triggered, this, [this, name] {
             if (name == "Terminal") launchTerminal();
             else if (name == "Git status") runGitStatus();
             else if (name == "Hash file") calculateSelectedHash();
-            else if (name == "Theme") setDarkTheme(false);
+            else if (name == "Theme") setDarkTheme(styleSheet().isEmpty());
             else if (name == "Copy path") QApplication::clipboard()->setText(m_currentPath);
             else if (name == "New folder" || name == "New file") {
                 bool ok = false;
