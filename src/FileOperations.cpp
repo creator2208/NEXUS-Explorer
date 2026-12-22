@@ -1,6 +1,7 @@
 #include "FileOperations.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 
@@ -8,6 +9,44 @@ namespace {
 void setError(QString *target, const QString &message)
 {
     if (target) *target = message;
+}
+
+bool copyDirectoryTree(const QString &source, const QString &destination, QString *error)
+{
+    QDir sourceDir(source);
+    if (!sourceDir.exists()) {
+        setError(error, QStringLiteral("The source directory does not exist."));
+        return false;
+    }
+    if (QFileInfo::exists(destination)) {
+        setError(error, QStringLiteral("The destination already exists."));
+        return false;
+    }
+    if (!QDir().mkpath(destination)) {
+        setError(error, QStringLiteral("The destination directory could not be created."));
+        return false;
+    }
+
+    const QFileInfoList entries = sourceDir.entryInfoList(
+        QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+    for (const QFileInfo &entry : entries) {
+        const QString target = QDir(destination).filePath(entry.fileName());
+        if (entry.isSymLink()) {
+            setError(error, QStringLiteral("Symbolic links are not copied for safety."));
+            QDir(destination).removeRecursively();
+            return false;
+        }
+        const bool ok = entry.isDir()
+            ? copyDirectoryTree(entry.absoluteFilePath(), target, error)
+            : QFile::copy(entry.absoluteFilePath(), target);
+        if (!ok) {
+            if (error && error->isEmpty())
+                setError(error, QStringLiteral("An item in the directory could not be copied."));
+            QDir(destination).removeRecursively();
+            return false;
+        }
+    }
+    return true;
 }
 }
 
@@ -23,8 +62,7 @@ bool FileOperations::createFile(const QString &path, QString *error)
 
 bool FileOperations::createDirectory(const QString &path, QString *error)
 {
-    const QFileInfo info(path);
-    if (info.exists()) {
+    if (QFileInfo::exists(path)) {
         setError(error, QStringLiteral("The destination already exists."));
         return false;
     }
@@ -38,8 +76,8 @@ bool FileOperations::createDirectory(const QString &path, QString *error)
 bool FileOperations::copyFile(const QString &source, const QString &destination, QString *error)
 {
     const QFileInfo sourceInfo(source);
-    if (!sourceInfo.isFile()) {
-        setError(error, QStringLiteral("The source is not a regular file."));
+    if (!sourceInfo.isFile() || sourceInfo.isSymLink()) {
+        setError(error, QStringLiteral("The source must be a regular file, not a symbolic link."));
         return false;
     }
     if (QFileInfo::exists(destination)) {
@@ -53,10 +91,22 @@ bool FileOperations::copyFile(const QString &source, const QString &destination,
     return true;
 }
 
+bool FileOperations::copyPath(const QString &source, const QString &destination, QString *error)
+{
+    const QFileInfo info(source);
+    if (!info.exists() || info.isSymLink()) {
+        setError(error, QStringLiteral("The source does not exist or is a symbolic link."));
+        return false;
+    }
+    if (info.isDir())
+        return copyDirectoryTree(source, destination, error);
+    return copyFile(source, destination, error);
+}
+
 bool FileOperations::movePath(const QString &source, const QString &destination, QString *error)
 {
     const QFileInfo sourceInfo(source);
-    if (!sourceInfo.exists()) {
+    if (!sourceInfo.exists() && !sourceInfo.isSymLink()) {
         setError(error, QStringLiteral("The source does not exist."));
         return false;
     }
@@ -64,8 +114,20 @@ bool FileOperations::movePath(const QString &source, const QString &destination,
         setError(error, QStringLiteral("The destination already exists."));
         return false;
     }
-    if (!QDir().rename(source, destination)) {
-        setError(error, QStringLiteral("The item could not be moved. Cross-volume moves are not supported yet."));
+    if (QDir().rename(source, destination))
+        return true;
+
+    // Cross-volume fallback: copy first, then remove the source only after a complete copy.
+    QString copyError;
+    if (!copyPath(source, destination, &copyError)) {
+        setError(error, QStringLiteral("Move failed during copy: ") + copyError);
+        return false;
+    }
+    QString removeError;
+    if (!removePath(source, &removeError)) {
+        QString rollbackError;
+        removePath(destination, &rollbackError);
+        setError(error, QStringLiteral("Move copied the item but could not remove the source: ") + removeError);
         return false;
     }
     return true;
