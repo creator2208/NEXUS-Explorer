@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "FileOperations.h"
 
 #include <QAction>
 #include <QApplication>
@@ -64,7 +65,7 @@ void MainWindow::createUi()
 
     auto *toolbar = new QToolBar("Explorer commands", central);
     toolbar->setMovable(false);
-    for (const QString &name : {"New folder", "Copy path", "Terminal", "Git status", "Hash file", "Theme"}) {
+    for (const QString &name : {"New folder", "New file", "Copy file", "Move item", "Delete item", "Copy path", "Terminal", "Git status", "Hash file", "Theme"}) {
         QAction *action = toolbar->addAction(name);
         connect(action, &QAction::triggered, this, [this, name] {
             if (name == "Terminal") launchTerminal();
@@ -72,11 +73,43 @@ void MainWindow::createUi()
             else if (name == "Hash file") calculateSelectedHash();
             else if (name == "Theme") setDarkTheme(false);
             else if (name == "Copy path") QApplication::clipboard()->setText(m_currentPath);
-            else if (name == "New folder") {
+            else if (name == "New folder" || name == "New file") {
                 bool ok = false;
-                const QString folder = QInputDialog::getText(this, "New folder", "Folder name:", QLineEdit::Normal, {}, &ok);
-                if (ok && !folder.trimmed().isEmpty() && QDir(m_currentPath).mkdir(folder))
-                    navigate(m_currentPath);
+                const QString label = name == "New folder" ? "Folder name:" : "File name:";
+                const QString item = QInputDialog::getText(this, name, label, QLineEdit::Normal, {}, &ok).trimmed();
+                if (!ok || item.isEmpty()) return;
+                QString error;
+                const QString target = QDir(m_currentPath).filePath(item);
+                const bool success = name == "New folder"
+                    ? FileOperations::createDirectory(target, &error)
+                    : FileOperations::createFile(target, &error);
+                if (!success) QMessageBox::warning(this, name, error);
+                m_fileModel->refresh();
+            } else if (name == "Copy file" || name == "Move item" || name == "Delete item") {
+                auto *view = qobject_cast<QTableView *>(m_tabs->currentWidget());
+                if (!view || view->selectionModel()->selectedRows().isEmpty()) {
+                    QMessageBox::information(this, name, "Select an item first.");
+                    return;
+                }
+                const QString source = m_fileModel->filePath(view->selectionModel()->selectedRows().first());
+                QString error;
+                bool success = false;
+                if (name == "Delete item") {
+                    if (QMessageBox::question(this, "Confirm permanent deletion",
+                        "Permanently delete this item?\n" + source,
+                        QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
+                    success = FileOperations::removePath(source, &error);
+                } else {
+                    bool ok = false;
+                    const QString destination = QInputDialog::getText(this, name,
+                        "Enter full destination path:", QLineEdit::Normal, source + ".copy", &ok).trimmed();
+                    if (!ok || destination.isEmpty()) return;
+                    success = name == "Copy file"
+                        ? FileOperations::copyFile(source, destination, &error)
+                        : FileOperations::movePath(source, destination, &error);
+                }
+                if (!success) QMessageBox::warning(this, name, error);
+                m_fileModel->refresh();
             }
         });
     }
