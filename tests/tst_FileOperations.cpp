@@ -1,6 +1,7 @@
 #include "FileOperations.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -13,6 +14,8 @@ private slots:
     void copiesFileWithoutOverwrite();
     void movesFile();
     void removesFile();
+    void copiesDirectoryTree();
+    void rejectsSymbolicLinkCopy();
 };
 
 void FileOperationsTest::createsFile()
@@ -80,6 +83,41 @@ void FileOperationsTest::removesFile()
     QString error;
     QVERIFY2(FileOperations::removePath(path, &error), qPrintable(error));
     QVERIFY(!QFileInfo::exists(path));
+}
+
+void FileOperationsTest::copiesDirectoryTree()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = dir.filePath("source");
+    const QString nested = QDir(source).filePath("nested");
+    QVERIFY(QDir().mkpath(nested));
+    QFile file(QDir(nested).filePath("data.txt"));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write("tree"), qint64(4));
+    file.close();
+
+    QString error;
+    const QString destination = dir.filePath("destination");
+    QVERIFY2(FileOperations::copyPath(source, destination, &error), qPrintable(error));
+    QFile copied(QDir(destination).filePath("nested/data.txt"));
+    QVERIFY(copied.open(QIODevice::ReadOnly));
+    QCOMPARE(copied.readAll(), QByteArray("tree"));
+}
+
+void FileOperationsTest::rejectsSymbolicLinkCopy()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString target = dir.filePath("target.txt");
+    QFile file(target);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.close();
+    const QString link = dir.filePath("link.txt");
+    if (!QFile::link(target, link))
+        QSKIP("Symbolic links are unavailable on this platform or account.");
+    QString error;
+    QVERIFY(!FileOperations::copyPath(link, dir.filePath("copy.txt"), &error));
 }
 
 QTEST_GUILESS_MAIN(FileOperationsTest)
