@@ -17,6 +17,8 @@ private slots:
     void removesFile();
     void copiesDirectoryTree();
     void rejectsSymbolicLinkCopy();
+    void rejectsCopyIntoSource();
+    void rejectsMoveIntoSource();
 };
 
 void FileOperationsTest::createsFile()
@@ -119,6 +121,26 @@ void FileOperationsTest::rejectsSymbolicLinkCopy()
         QSKIP("Symbolic links are unavailable on this platform or account.");
     QString error;
     QVERIFY(!FileOperations::copyPath(link, dir.filePath("copy.txt"), &error));
+}
+
+void FileOperationsTest::rejectsCopyIntoSource()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = dir.filePath("folder");
+    QVERIFY(QDir().mkpath(source));
+    QString error;
+    QVERIFY(!FileOperations::copyPath(source, QDir(source).filePath("child"), &error));
+}
+
+void FileOperationsTest::rejectsMoveIntoSource()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = dir.filePath("folder");
+    QVERIFY(QDir().mkpath(source));
+    QString error;
+    QVERIFY(!FileOperations::movePath(source, QDir(source).filePath("child"), &error));
 }
 
 QTEST_GUILESS_MAIN(FileOperationsTest)
