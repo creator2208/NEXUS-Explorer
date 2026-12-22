@@ -2,6 +2,8 @@
 #include "FileOperations.h"
 
 #include <QAction>
+#include <QCloseEvent>
+#include <QSettings>
 #include <QApplication>
 #include <QClipboard>
 #include <QCryptographicHash>
@@ -35,12 +37,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
     setWindowTitle("NEXUS Explorer");
     resize(1440, 900);
+    QSettings settings;
+    if (settings.contains("window/geometry"))
+        restoreGeometry(settings.value("window/geometry").toByteArray());
     m_fileModel = new QFileSystemModel(this);
     m_fileModel->setRootPath(QDir::rootPath());
     createUi();
     createDeveloperDock();
     navigate(QStandardPaths::writableLocation(QStandardPaths::HomeLocation));
-    setDarkTheme(true);
+    setDarkTheme(settings.value("appearance/darkTheme", true).toBool());
 }
 
 void MainWindow::createUi()
@@ -304,4 +309,14 @@ void MainWindow::setDarkTheme(bool enabled)
         "QTabBar::tab{background:#303030;padding:8px 14px;border-radius:6px;} QTabBar::tab:selected{background:#454545;}"
         "QDockWidget::title{background:#303030;padding:7px;}");
     else setStyleSheet({});
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    QSettings settings;
+    settings.setValue("window/geometry", saveGeometry());
+    settings.setValue("navigation/lastDirectory", m_currentPath);
+    settings.setValue("appearance/darkTheme", !styleSheet().isEmpty());
+    settings.sync();
+    QMainWindow::closeEvent(event);
 }
