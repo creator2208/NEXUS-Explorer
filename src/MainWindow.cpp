@@ -105,7 +105,7 @@ void MainWindow::createUi()
                         "Enter full destination path:", QLineEdit::Normal, source + ".copy", &ok).trimmed();
                     if (!ok || destination.isEmpty()) return;
                     success = name == "Copy file"
-                        ? FileOperations::copyFile(source, destination, &error)
+                        ? FileOperations::copyPath(source, destination, &error)
                         : FileOperations::movePath(source, destination, &error);
                 }
                 if (!success) QMessageBox::warning(this, name, error);
