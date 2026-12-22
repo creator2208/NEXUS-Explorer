@@ -1,0 +1,274 @@
+#include "MainWindow.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QClipboard>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QDockWidget>
+#include <QFile>
+#include <QFileInfo>
+#include <QFileSystemModel>
+#include <QHeaderView>
+#include <QInputDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QProcess>
+#include <QPushButton>
+#include <QSplitter>
+#include <QStandardPaths>
+#include <QStatusBar>
+#include <QTabWidget>
+#include <QTableView>
+#include <QToolBar>
+#include <QTreeView>
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+#include <QWidget>
+#include <QDesktopServices>
+#include <QUrl>
+
+MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
+{
+    setWindowTitle("NEXUS Explorer");
+    resize(1440, 900);
+    m_fileModel = new QFileSystemModel(this);
+    m_fileModel->setRootPath(QDir::rootPath());
+    createUi();
+    createDeveloperDock();
+    navigate(QStandardPaths::writableLocation(QStandardPaths::HomeLocation));
+    setDarkTheme(true);
+}
+
+void MainWindow::createUi()
+{
+    auto *central = new QWidget(this);
+    auto *layout = new QVBoxLayout(central);
+    layout->setContentsMargins(10, 10, 10, 8);
+    layout->setSpacing(8);
+
+    auto *top = new QHBoxLayout;
+    auto *back = new QPushButton("←", central);
+    auto *forward = new QPushButton("→", central);
+    auto *up = new QPushButton("↑", central);
+    m_address = new QLineEdit(central);
+    m_address->setPlaceholderText("Enter a path");
+    m_search = new QLineEdit(central);
+    m_search->setPlaceholderText("Search this folder");
+    auto *newTab = new QPushButton("+", central);
+    top->addWidget(back); top->addWidget(forward); top->addWidget(up);
+    top->addWidget(m_address, 4); top->addWidget(m_search, 2); top->addWidget(newTab);
+    layout->addLayout(top);
+
+    auto *toolbar = new QToolBar("Explorer commands", central);
+    toolbar->setMovable(false);
+    for (const QString &name : {"New folder", "Copy path", "Terminal", "Git status", "Hash file", "Theme"}) {
+        QAction *action = toolbar->addAction(name);
+        connect(action, &QAction::triggered, this, [this, name] {
+            if (name == "Terminal") launchTerminal();
+            else if (name == "Git status") runGitStatus();
+            else if (name == "Hash file") calculateSelectedHash();
+            else if (name == "Theme") setDarkTheme(false);
+            else if (name == "Copy path") QApplication::clipboard()->setText(m_currentPath);
+            else if (name == "New folder") {
+                bool ok = false;
+                const QString folder = QInputDialog::getText(this, "New folder", "Folder name:", QLineEdit::Normal, {}, &ok);
+                if (ok && !folder.trimmed().isEmpty() && QDir(m_currentPath).mkdir(folder))
+                    navigate(m_currentPath);
+            }
+        });
+    }
+    layout->addWidget(toolbar);
+
+    auto *splitter = new QSplitter(Qt::Horizontal, central);
+    m_sidebar = new QTreeView(splitter);
+    m_sidebar->setModel(m_fileModel);
+    m_sidebar->setRootIndex(m_fileModel->index(QDir::rootPath()));
+    m_sidebar->setHeaderHidden(true);
+    for (int i = 1; i < m_fileModel->columnCount(); ++i) m_sidebar->hideColumn(i);
+    m_sidebar->setMinimumWidth(210);
+
+    m_tabs = new QTabWidget(splitter);
+    m_tabs->setTabsClosable(true);
+    m_tabs->setMovable(true);
+    connect(m_tabs, &QTabWidget::tabCloseRequested, this, [this](int index) {
+        if (m_tabs->count() > 1) m_tabs->removeTab(index);
+    });
+    splitter->addWidget(m_sidebar);
+    splitter->addWidget(m_tabs);
+    splitter->setStretchFactor(1, 1);
+    layout->addWidget(splitter, 1);
+
+    m_status = new QLabel("Ready", central);
+    layout->addWidget(m_status);
+    setCentralWidget(central);
+
+    connect(back, &QPushButton::clicked, this, [this] { navigate(QDir(m_currentPath).filePath("..")); });
+    connect(forward, &QPushButton::clicked, this, [this] { navigate(QStandardPaths::writableLocation(QStandardPaths::HomeLocation)); });
+    connect(up, &QPushButton::clicked, this, [this] { navigate(QDir(m_currentPath).absoluteFilePath("..")); });
+    connect(m_address, &QLineEdit::returnPressed, this, [this] { navigate(m_address->text()); });
+    connect(newTab, &QPushButton::clicked, this, [this] { addTab(m_currentPath); });
+    connect(m_sidebar, &QTreeView::doubleClicked, this, [this](const QModelIndex &index) {
+        if (m_fileModel->isDir(index)) navigate(m_fileModel->filePath(index));
+        else QDesktopServices::openUrl(QUrl::fromLocalFile(m_fileModel->filePath(index)));
+    });
+    connect(m_search, &QLineEdit::returnPressed, this, [this] {
+        const QString term = m_search->text().trimmed();
+        if (term.isEmpty()) { navigate(m_currentPath); return; }
+        auto *view = qobject_cast<QTableView *>(m_tabs->currentWidget());
+        if (!view) return;
+        for (int row = 0; row < view->model()->rowCount(); ++row) {
+            const QModelIndex index = view->model()->index(row, 0);
+            view->setRowHidden(row, !index.data().toString().contains(term, Qt::CaseInsensitive));
+        }
+    });
+}
+
+void MainWindow::addTab(const QString &path)
+{
+    auto *view = new QTableView(m_tabs);
+    view->setModel(m_fileModel);
+    view->setRootIndex(m_fileModel->index(path));
+    view->setSelectionBehavior(QAbstractItemView::SelectRows);
+    view->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    view->setAlternatingRowColors(true);
+    view->setSortingEnabled(true);
+    view->horizontalHeader()->setStretchLastSection(true);
+    view->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(view, &QTableView::doubleClicked, this, [this, view](const QModelIndex &index) {
+        const QString path = m_fileModel->filePath(index);
+        if (m_fileModel->isDir(index)) navigate(path);
+        else QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    });
+    connect(view, &QWidget::customContextMenuRequested, this, &MainWindow::showContextMenu);
+    const int index = m_tabs->addTab(view, QFileInfo(path).fileName().isEmpty() ? path : QFileInfo(path).fileName());
+    m_tabs->setCurrentIndex(index);
+}
+
+void MainWindow::navigate(const QString &path)
+{
+    const QString absolute = QDir(path).absolutePath();
+    if (!QFileInfo(absolute).isDir()) {
+        m_status->setText("Folder not found or access denied: " + absolute);
+        return;
+    }
+    m_currentPath = absolute;
+    m_address->setText(absolute);
+    addTab(absolute);
+    m_status->setText(absolute);
+}
+
+void MainWindow::showContextMenu(const QPoint &position)
+{
+    auto *view = qobject_cast<QTableView *>(sender());
+    if (!view) return;
+    const QModelIndex index = view->indexAt(position);
+    QMenu menu(this);
+    QAction *open = menu.addAction("Open");
+    QAction *copy = menu.addAction("Copy full path");
+    QAction *hash = menu.addAction("Calculate SHA-256");
+    QAction *chosen = menu.exec(view->viewport()->mapToGlobal(position));
+    const QString path = index.isValid() ? m_fileModel->filePath(index) : QString();
+    if (chosen == open && !path.isEmpty()) {
+        if (QFileInfo(path).isDir()) navigate(path);
+        else QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    } else if (chosen == copy && !path.isEmpty()) QApplication::clipboard()->setText(path);
+    else if (chosen == hash && !path.isEmpty()) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) { QMessageBox::warning(this, "Hash", file.errorString()); return; }
+        const QByteArray digest = QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256).toHex();
+        QMessageBox::information(this, "SHA-256", QString::fromLatin1(digest));
+    }
+}
+
+void MainWindow::calculateSelectedHash()
+{
+    auto *view = qobject_cast<QTableView *>(m_tabs->currentWidget());
+    if (!view || view->selectionModel()->selectedRows().isEmpty()) {
+        QMessageBox::information(this, "Hash file", "Select a file first."); return;
+    }
+    const QString path = m_fileModel->filePath(view->selectionModel()->selectedRows().first());
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) { QMessageBox::warning(this, "Hash", file.errorString()); return; }
+    QMessageBox::information(this, "SHA-256", QString::fromLatin1(QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256).toHex()));
+}
+
+void MainWindow::launchTerminal()
+{
+#ifdef Q_OS_WIN
+    const QString program = "powershell.exe";
+    const QStringList args = {"-NoExit"};
+#else
+    const QString program = "x-terminal-emulator";
+    const QStringList args = {};
+#endif
+    if (!QProcess::startDetached(program, args, m_currentPath))
+        QMessageBox::warning(this, "Terminal", "Could not start the terminal.");
+}
+
+void MainWindow::runGitStatus()
+{
+    auto *process = new QProcess(this);
+    connect(process, &QProcess::finished, this, [this, process](int code) {
+        const QString output = QString::fromLocal8Bit(process->readAllStandardOutput()) +
+                               QString::fromLocal8Bit(process->readAllStandardError());
+        QMessageBox::information(this, "Git status", output.isEmpty() ? QString("Git exited with code %1").arg(code) : output);
+        process->deleteLater();
+    });
+    process->setWorkingDirectory(m_currentPath);
+    process->start("git", {"status", "--short", "--branch"});
+    if (!process->waitForStarted(1500)) {
+        process->deleteLater();
+        QMessageBox::warning(this, "Git status", "Git could not be started. Is Git installed?");
+    }
+}
+
+void MainWindow::createDeveloperDock()
+{
+    auto *dock = new QDockWidget("Developer tools", this);
+    auto *panel = new QWidget(dock);
+    auto *layout = new QVBoxLayout(panel);
+    for (const QString &tool : {"Open CMake project", "Build project", "Run tests", "Asset inspector"}) {
+        auto *button = new QPushButton(tool, panel);
+        layout->addWidget(button);
+        connect(button, &QPushButton::clicked, this, [this, tool] {
+            if (tool == "Open CMake project") {
+                const QString file = QDir(m_currentPath).filePath("CMakeLists.txt");
+                if (QFileInfo::exists(file)) QDesktopServices::openUrl(QUrl::fromLocalFile(file));
+                else QMessageBox::information(this, tool, "No CMakeLists.txt in the current folder.");
+            } else if (tool == "Build project" || tool == "Run tests") {
+                const QStringList args = tool == "Build project" ? QStringList{"--build", "build"} : QStringList{"--test-dir", "build", "--output-on-failure"};
+                auto *p = new QProcess(this);
+                p->setWorkingDirectory(m_currentPath);
+                connect(p, &QProcess::finished, this, [this, p](int code) {
+                    QMessageBox::information(this, "Build / Test output",
+                        QString::fromLocal8Bit(p->readAllStandardOutput()) +
+                        QString::fromLocal8Bit(p->readAllStandardError()) +
+                        QString("\nExit code: %1").arg(code));
+                    p->deleteLater();
+                });
+                p->start("cmake", args);
+                if (!p->waitForStarted(1500)) { p->deleteLater(); QMessageBox::warning(this, tool, "Could not start CMake."); }
+            } else {
+                QMessageBox::information(this, tool, "Select an asset file in the file list to inspect its metadata.");
+            }
+        });
+    }
+    layout->addStretch();
+    dock->setWidget(panel);
+    addDockWidget(Qt::RightDockWidgetArea, dock);
+}
+
+void MainWindow::setDarkTheme(bool enabled)
+{
+    if (enabled) setStyleSheet(
+        "QMainWindow,QWidget{background:#202020;color:#f3f3f3;}"
+        "QLineEdit,QTableView,QTreeView{background:#2b2b2b;color:#f3f3f3;border:1px solid #3b3b3b;border-radius:7px;padding:5px;}"
+        "QPushButton,QToolBar{background:#303030;color:#f3f3f3;border:1px solid #414141;border-radius:7px;padding:7px;}"
+        "QPushButton:hover{background:#3b3b3b;} QHeaderView::section{background:#303030;padding:6px;border:0;}"
+        "QTabBar::tab{background:#303030;padding:8px 14px;border-radius:6px;} QTabBar::tab:selected{background:#454545;}"
+        "QDockWidget::title{background:#303030;padding:7px;}");
+    else setStyleSheet({});
+}
