@@ -13,6 +13,8 @@ qt_add_executable(NEXUS-Explorer WIN32
     src/main.cpp
     src/MainWindow.cpp
     src/MainWindow.h
+    src/FileOperations.cpp
+    src/FileOperations.h
 )
 
 target_link_libraries(NEXUS-Explorer PRIVATE Qt6::Widgets)
