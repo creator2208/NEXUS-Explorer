@@ -98,8 +98,21 @@ bool FileOperations::copyPath(const QString &source, const QString &destination,
         setError(error, QStringLiteral("The source does not exist or is a symbolic link."));
         return false;
     }
-    if (info.isDir())
+    const QString sourcePath = QDir::cleanPath(info.absoluteFilePath());
+    const QString destinationPath = QDir::cleanPath(QFileInfo(destination).absoluteFilePath());
+    if (sourcePath == destinationPath) {
+        setError(error, QStringLiteral("Source and destination must be different."));
+        return false;
+    }
+    if (info.isDir()) {
+        const QString prefix = sourcePath.endsWith(QDir::separator())
+            ? sourcePath : sourcePath + QDir::separator();
+        if (destinationPath.startsWith(prefix, Qt::CaseSensitive)) {
+            setError(error, QStringLiteral("A directory cannot be copied into itself."));
+            return false;
+        }
         return copyDirectoryTree(source, destination, error);
+    }
     return copyFile(source, destination, error);
 }
 
@@ -113,6 +126,16 @@ bool FileOperations::movePath(const QString &source, const QString &destination,
     if (QFileInfo::exists(destination)) {
         setError(error, QStringLiteral("The destination already exists."));
         return false;
+    }
+    if (sourceInfo.isDir()) {
+        const QString sourcePath = QDir::cleanPath(sourceInfo.absoluteFilePath());
+        const QString destinationPath = QDir::cleanPath(QFileInfo(destination).absoluteFilePath());
+        const QString prefix = sourcePath.endsWith(QDir::separator())
+            ? sourcePath : sourcePath + QDir::separator();
+        if (destinationPath.startsWith(prefix, Qt::CaseSensitive)) {
+            setError(error, QStringLiteral("A directory cannot be moved into itself."));
+            return false;
+        }
     }
     if (QDir().rename(source, destination))
         return true;
