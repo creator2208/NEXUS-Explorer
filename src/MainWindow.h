@@ -1,0 +1,36 @@
+#pragma once
+
+#include <QMainWindow>
+
+class QFileSystemModel;
+class QLineEdit;
+class QTabWidget;
+class QTreeView;
+class QTableView;
+class QLabel;
+
+class MainWindow final : public QMainWindow
+{
+    Q_OBJECT
+public:
+    explicit MainWindow(QWidget *parent = nullptr);
+
+private:
+    void createUi();
+    void createDeveloperDock();
+    void navigate(const QString &path);
+    void addTab(const QString &path);
+    void showContextMenu(const QPoint &position);
+    void calculateSelectedHash();
+    void launchTerminal();
+    void runGitStatus();
+    void setDarkTheme(bool enabled);
+
+    QFileSystemModel *m_fileModel = nullptr;
+    QTreeView *m_sidebar = nullptr;
+    QTabWidget *m_tabs = nullptr;
+    QLineEdit *m_address = nullptr;
+    QLineEdit *m_search = nullptr;
+    QLabel *m_status = nullptr;
+    QString m_currentPath;
+};
