@@ -2,6 +2,8 @@
 
 #include <QMainWindow>
 
+class QCloseEvent;
+
 class QFileSystemModel;
 class QLineEdit;
 class QTabWidget;
@@ -25,6 +27,9 @@ private:
     void launchTerminal();
     void runGitStatus();
     void setDarkTheme(bool enabled);
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
 
     QFileSystemModel *m_fileModel = nullptr;
     QTreeView *m_sidebar = nullptr;
