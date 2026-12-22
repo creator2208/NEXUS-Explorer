@@ -1,5 +1,6 @@
 #include "FileOperations.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
