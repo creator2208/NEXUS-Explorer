@@ -45,7 +45,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_fileModel->setRootPath(QDir::rootPath());
     createUi();
     createDeveloperDock();
-    navigate(QStandardPaths::writableLocation(QStandardPaths::HomeLocation));
+    const QString savedDirectory = settings.value("navigation/lastDirectory").toString();
+    const QString startupDirectory = QFileInfo(savedDirectory).isDir()
+        ? savedDirectory : QStandardPaths::writableLocation(QStandardPaths::HomeLocation);
+    navigate(startupDirectory);
     setDarkTheme(settings.value("appearance/darkTheme", true).toBool());
 }
 
@@ -149,8 +152,12 @@ void MainWindow::createUi()
     layout->addWidget(m_status);
     setCentralWidget(central);
 
-    connect(back, &QPushButton::clicked, this, [this] { navigate(QDir(m_currentPath).filePath("..")); });
-    connect(forward, &QPushButton::clicked, this, [this] { navigate(QStandardPaths::writableLocation(QStandardPaths::HomeLocation)); });
+    connect(back, &QPushButton::clicked, this, [this] {
+        if (m_historyIndex > 0) navigate(m_history.at(--m_historyIndex), false);
+    });
+    connect(forward, &QPushButton::clicked, this, [this] {
+        if (m_historyIndex + 1 < m_history.size()) navigate(m_history.at(++m_historyIndex), false);
+    });
     connect(up, &QPushButton::clicked, this, [this] { navigate(QDir(m_currentPath).absoluteFilePath("..")); });
     connect(m_address, &QLineEdit::returnPressed, this, [this] { navigate(m_address->text()); });
     connect(newTab, &QPushButton::clicked, this, [this] { addTab(m_currentPath); });
@@ -191,7 +198,7 @@ void MainWindow::addTab(const QString &path)
     m_tabs->setCurrentIndex(index);
 }
 
-void MainWindow::navigate(const QString &path)
+void MainWindow::navigate(const QString &path, bool recordHistory)
 {
     const QString absolute = QDir(path).absolutePath();
     if (!QFileInfo(absolute).isDir()) {
@@ -199,6 +206,11 @@ void MainWindow::navigate(const QString &path)
         return;
     }
     m_currentPath = absolute;
+    if (recordHistory) {
+        while (m_history.size() > m_historyIndex + 1) m_history.removeLast();
+        if (m_history.isEmpty() || m_history.last() != absolute) m_history.append(absolute);
+        m_historyIndex = m_history.size() - 1;
+    }
     m_address->setText(absolute);
     addTab(absolute);
     m_status->setText(absolute);
