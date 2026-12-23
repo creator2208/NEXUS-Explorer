@@ -30,6 +30,7 @@ private:
     void createDeveloperDock();
     void createOperationsDock();
     void refreshOperationsTable();
+    void startNextQueuedOperation();
     void navigate(const QString &path, bool recordHistory = true);
     void addTab(const QString &path);
     void showContextMenu(const QPoint &position);
