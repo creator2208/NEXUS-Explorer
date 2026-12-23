@@ -243,19 +243,21 @@ void FileOperationsTest::copiesFileWithProgress()
 
     qint64 lastCopied = -1;
     qint64 reportedTotal = -1;
+    bool progressValid = true;
     int updates = 0;
     QString error;
     const bool ok = FileOperations::copyPathWithProgress(
         source, destination,
         [&](qint64 copied, qint64 total) {
-            QVERIFY(copied >= lastCopied);
-            QVERIFY(total == payload.size());
+            if (copied < lastCopied || total != payload.size())
+                progressValid = false;
             lastCopied = copied;
             reportedTotal = total;
             ++updates;
             return true;
         }, &error);
     QVERIFY2(ok, qPrintable(error));
+    QVERIFY(progressValid);
     QVERIFY(updates >= 3);
     QCOMPARE(lastCopied, reportedTotal);
     QFile output(destination);
@@ -295,17 +297,19 @@ void FileOperationsTest::copiesDirectoryWithProgress()
     file.close();
 
     qint64 lastCopied = -1;
+    bool progressValid = true;
     QString error;
     const QString destination = dir.filePath("destination");
     const bool ok = FileOperations::copyPathWithProgress(
         source, destination,
         [&](qint64 copied, qint64 total) {
-            QVERIFY(copied >= lastCopied);
-            QVERIFY(total == 1024 * 1024);
+            if (copied < lastCopied || total != 1024 * 1024)
+                progressValid = false;
             lastCopied = copied;
             return true;
         }, &error);
     QVERIFY2(ok, qPrintable(error));
+    QVERIFY(progressValid);
     QCOMPARE(lastCopied, qint64(1024 * 1024));
     QVERIFY(QFileInfo::exists(QDir(destination).filePath("nested/data.bin")));
 }
