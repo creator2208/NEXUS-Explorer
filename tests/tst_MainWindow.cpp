@@ -195,6 +195,53 @@ void MainWindowTest::copyWorkerHonorsPreRunCancellation()
     QVERIFY(!QFileInfo::exists(dir.filePath("cancel-copy.bin")));
 }
 
+void MainWindowTest::hashWorkerReturnsSha256AndProgress()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = dir.filePath("hash-source.bin");
+    QFile file(source);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    const QByteArray payload("NEXUS Explorer background hashing");
+    QCOMPARE(file.write(payload), qint64(payload.size()));
+    file.close();
+
+    HashWorker worker(source);
+    QSignalSpy progressSpy(&worker, &HashWorker::progressChanged);
+    QSignalSpy finishedSpy(&worker, &HashWorker::finished);
+    QVERIFY(progressSpy.isValid());
+    QVERIFY(finishedSpy.isValid());
+    worker.run();
+
+    QCOMPARE(finishedSpy.size(), 1);
+    const QList<QVariant> result = finishedSpy.takeFirst();
+    QVERIFY(result.at(0).toBool());
+    QCOMPARE(result.at(1).toString(),
+             QString::fromLatin1(QCryptographicHash::hash(payload, QCryptographicHash::Sha256).toHex()));
+    QVERIFY(progressSpy.size() >= 2);
+}
+
+void MainWindowTest::hashWorkerHonorsCancellation()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = dir.filePath("hash-cancel-source.bin");
+    QFile file(source);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(QByteArray(1024, 90)), qint64(1024));
+    file.close();
+
+    HashWorker worker(source);
+    QSignalSpy finishedSpy(&worker, &HashWorker::finished);
+    worker.cancel();
+    worker.run();
+
+    QCOMPARE(finishedSpy.size(), 1);
+    const QList<QVariant> result = finishedSpy.takeFirst();
+    QVERIFY(!result.at(0).toBool());
+    QVERIFY(result.at(2).toString().contains("cancelled", Qt::CaseInsensitive));
+}
+
 void MainWindowTest::moveWorkerMovesFileAndReportsProgress()
 {
     QTemporaryDir dir;
