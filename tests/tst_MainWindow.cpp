@@ -2,6 +2,7 @@
 #include "CopyWorker.h"
 #include "HashWorker.h"
 #include "MoveWorker.h"
+#include "FileOperationQueue.h"
 
 #include <QAction>
 #include <QDir>
@@ -30,6 +31,8 @@ private slots:
     void hashWorkerHonorsCancellation();
     void moveWorkerMovesFileAndReportsProgress();
     void moveWorkerHonorsCancellation();
+    void operationQueueRunsTasksSequentially();
+    void operationQueueCancelsQueuedTasks();
 };
 
 void MainWindowTest::tabsKeepIndependentDirectories()
