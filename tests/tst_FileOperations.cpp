@@ -29,6 +29,7 @@ private slots:
     void copiesFileWithProgress();
     void cancelsCopyAndRemovesPartialFile();
     void copiesDirectoryWithProgress();
+    void cancelsDirectoryCopyAndCleansPartialTree();
 };
 
 void FileOperationsTest::createsFile()
@@ -312,6 +313,27 @@ void FileOperationsTest::copiesDirectoryWithProgress()
     QVERIFY(progressValid);
     QCOMPARE(lastCopied, qint64(1024 * 1024));
     QVERIFY(QFileInfo::exists(QDir(destination).filePath("nested/data.bin")));
+}
+
+void FileOperationsTest::cancelsDirectoryCopyAndCleansPartialTree()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = dir.filePath("source");
+    QVERIFY(QDir().mkpath(QDir(source).filePath("nested")));
+    QFile file(QDir(source).filePath("nested/payload.bin"));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(QByteArray(2 * 1024 * 1024, 90)), qint64(2 * 1024 * 1024));
+    file.close();
+
+    const QString destination = dir.filePath("partial-copy");
+    QString error;
+    const bool ok = FileOperations::copyPathWithProgress(
+        source, destination,
+        [](qint64 copied, qint64) { return copied == 0; }, &error);
+    QVERIFY(!ok);
+    QVERIFY(error.contains("cancelled", Qt::CaseInsensitive));
+    QVERIFY(!QFileInfo::exists(destination));
 }
 
 QTEST_GUILESS_MAIN(FileOperationsTest)
