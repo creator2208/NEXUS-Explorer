@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QMainWindow>
-#include <QStringList>
 
 class QCloseEvent;
 
@@ -39,6 +38,4 @@ protected:
     QLineEdit *m_search = nullptr;
     QLabel *m_status = nullptr;
     QString m_currentPath;
-    QStringList m_history;
-    int m_historyIndex = -1;
 };
