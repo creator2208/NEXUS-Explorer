@@ -1,7 +1,8 @@
 #include "MainWindow.h"
 #include "FileOperations.h"
 #include "CopyWorker.h"
-#include "HashWorker.h"\n#include "MoveWorker.h"
+#include "HashWorker.h"
+#include "MoveWorker.h"
 
 #include <QAction>
 #include <functional>
