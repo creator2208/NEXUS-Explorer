@@ -45,7 +45,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     for (const QString &entry : savedHistory)
         if (QFileInfo(entry).isDir()) m_history.append(entry);
     m_historyIndex = qBound(-1, settings.value("navigation/historyIndex", m_history.size() - 1).toInt(),
-                            m_history.size() - 1);
+                            static_cast<int>(m_history.size()) - 1);
     m_fileModel = new QFileSystemModel(this);
     m_fileModel->setRootPath(QDir::rootPath());
     createUi();
