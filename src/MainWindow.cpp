@@ -1,7 +1,7 @@
 #include "MainWindow.h"
 #include "FileOperations.h"
 #include "CopyWorker.h"
-#include "HashWorker.h"
+#include "HashWorker.h"\n#include "MoveWorker.h"
 
 #include <QAction>
 #include <functional>
@@ -156,6 +156,10 @@ void MainWindow::createUi()
                     if (!ok || destination.isEmpty()) return;
                     if (name == "Copy file") {
                         startAsyncCopy(source, destination);
+                        return;
+                    }
+                    if (name == "Move item") {
+                        startAsyncMove(source, destination);
                         return;
                     }
                     success = FileOperations::movePath(source, destination, &error);
@@ -401,6 +405,70 @@ void MainWindow::startAsyncCopy(const QString &source, const QString &destinatio
     dialog->show();
 }
 
+void MainWindow::startAsyncMove(const QString &source, const QString &destination)
+{
+    if (m_moveThread && m_moveThread->isRunning()) {
+        QMessageBox::information(this, "Move item", "A move operation is already running.");
+        return;
+    }
+
+    auto *dialog = new QProgressDialog("Preparing move...", "Cancel", 0, 1000, this);
+    dialog->setObjectName("moveProgressDialog");
+    dialog->setWindowTitle("NEXUS Explorer — Move");
+    dialog->setWindowModality(Qt::WindowModal);
+    dialog->setMinimumDuration(0);
+    dialog->setAutoClose(false);
+    dialog->setAutoReset(false);
+
+    m_moveThread = new QThread(this);
+    m_moveWorker = new MoveWorker(source, destination);
+    m_moveWorker->moveToThread(m_moveThread);
+
+    connect(m_moveThread, &QThread::started, m_moveWorker, &MoveWorker::run);
+    connect(dialog, &QProgressDialog::canceled, this, [worker = m_moveWorker] {
+        worker->cancel();
+    });
+    connect(m_moveWorker, &MoveWorker::progressChanged, this,
+            [dialog](qint64 processed, qint64 total) {
+        if (total <= 0) {
+            dialog->setRange(0, 0);
+            dialog->setLabelText("Moving empty files and directory entries...");
+            return;
+        }
+        dialog->setRange(0, 1000);
+        const int value = static_cast<int>(
+            (static_cast<long double>(processed) * 1000.0L) / total);
+        dialog->setValue(qBound(0, value, 1000));
+        dialog->setLabelText(QString("Moving... %1 / %2 bytes").arg(processed).arg(total));
+    });
+    connect(m_moveWorker, &MoveWorker::finished, this,
+            [this, dialog](bool success, const QString &error) {
+        dialog->reset();
+        dialog->deleteLater();
+        m_moveWorker = nullptr;
+        if (success) {
+            m_status->setText("Move completed.");
+        } else if (error.contains("cancelled", Qt::CaseInsensitive)) {
+            m_status->setText("Move cancelled.");
+        } else {
+            m_status->setText("Move failed.");
+            QMessageBox::warning(this, "Move item", error);
+        }
+    });
+    connect(m_moveWorker, &MoveWorker::finished, m_moveThread, &QThread::quit,
+            Qt::DirectConnection);
+    connect(m_moveThread, &QThread::finished, m_moveWorker, &QObject::deleteLater);
+    connect(m_moveThread, &QThread::finished, this, [this] {
+        if (m_moveThread) {
+            m_moveThread->deleteLater();
+            m_moveThread = nullptr;
+        }
+    });
+
+    m_moveThread->start();
+    dialog->show();
+}
+
 void MainWindow::calculateSelectedHash()
 {
     auto *view = qobject_cast<QTableView *>(m_tabs->currentWidget());
@@ -579,6 +647,13 @@ void MainWindow::closeEvent(QCloseEvent *event)
         m_hashThread->wait();
         m_hashWorker = nullptr;
         m_hashThread = nullptr;
+    }
+    if (m_moveWorker && m_moveThread && m_moveThread->isRunning()) {
+        m_moveWorker->cancel();
+        m_moveThread->quit();
+        m_moveThread->wait();
+        m_moveWorker = nullptr;
+        m_moveThread = nullptr;
     }
     QSettings settings;
     settings.setValue("window/geometry", saveGeometry());
