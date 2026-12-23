@@ -5,7 +5,8 @@
 class QCloseEvent;
 class QThread;
 class CopyWorker;
-class HashWorker;\nclass MoveWorker;
+class HashWorker;
+class MoveWorker;
 
 class QFileSystemModel;
 class QLineEdit;
@@ -27,7 +28,8 @@ private:
     void addTab(const QString &path);
     void showContextMenu(const QPoint &position);
     void calculateSelectedHash();
-    void startAsyncHash(const QString &filePath);\n    void startAsyncMove(const QString &source, const QString &destination);
+    void startAsyncHash(const QString &filePath);
+    void startAsyncMove(const QString &source, const QString &destination);
     void startAsyncCopy(const QString &source, const QString &destination);
     void launchTerminal();
     void runGitStatus();
@@ -46,5 +48,6 @@ protected:
     QThread *m_copyThread = nullptr;
     CopyWorker *m_copyWorker = nullptr;
     QThread *m_hashThread = nullptr;
-    HashWorker *m_hashWorker = nullptr;\n    QThread *m_moveThread = nullptr;\n    MoveWorker *m_moveWorker = nullptr;
+    HashWorker *m_hashWorker = nullptr;
+    QThread *m_moveThread = nullptr;\n    MoveWorker *m_moveWorker = nullptr;
 };
