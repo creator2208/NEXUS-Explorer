@@ -120,8 +120,9 @@ bool FileOperations::copyFile(const QString &source, const QString &destination,
 bool FileOperations::copyPath(const QString &source, const QString &destination, QString *error)
 {
     if (error) error->clear();
-    if (source.trimmed().isEmpty() || destination.trimmed().isEmpty()) {
-        setError(error, QStringLiteral("Source and destination paths are required."));
+    if (source.trimmed().isEmpty() || destination.trimmed().isEmpty()
+        || isFilesystemRoot(source)) {
+        setError(error, QStringLiteral("A valid non-root source and destination are required."));
         return false;
     }
     const QFileInfo info(source);
