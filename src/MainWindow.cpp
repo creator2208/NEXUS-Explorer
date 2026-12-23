@@ -2,6 +2,8 @@
 #include "FileOperations.h"
 
 #include <QAction>
+#include <functional>
+#include <utility>
 #include <QCloseEvent>
 #include <QSettings>
 #include <QApplication>
