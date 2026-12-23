@@ -332,10 +332,12 @@ void MainWindowTest::operationsDockIsAvailable()
     auto *dock = window.findChild<QDockWidget *>("fileOperationsDock");
     auto *table = window.findChild<QTableWidget *>("fileOperationsTable");
     auto *cancel = window.findChild<QPushButton *>("cancelOperationButton");
+    auto *retry = window.findChild<QPushButton *>("retryOperationButton");
     auto *clear = window.findChild<QPushButton *>("clearFinishedOperationsButton");
     QVERIFY(dock);
     QVERIFY(table);
     QVERIFY(cancel);
+    QVERIFY(retry);
     QVERIFY(clear);
     QCOMPARE(table->columnCount(), 4);
     QCOMPARE(table->horizontalHeaderItem(0)->text(), QString("Operation"));
