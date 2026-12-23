@@ -11,6 +11,17 @@ void setError(QString *target, const QString &message)
     if (target) *target = message;
 }
 
+bool isFilesystemRoot(const QString &path)
+{
+    const QString absolute = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    const QString root = QDir::cleanPath(QDir(absolute).rootPath());
+#ifdef Q_OS_WIN
+    return absolute.compare(root, Qt::CaseInsensitive) == 0;
+#else
+    return absolute == root;
+#endif
+}
+
 bool copyDirectoryTree(const QString &source, const QString &destination, QString *error)
 {
     QDir sourceDir(source);
@@ -52,6 +63,11 @@ bool copyDirectoryTree(const QString &source, const QString &destination, QStrin
 
 bool FileOperations::createFile(const QString &path, QString *error)
 {
+    if (error) error->clear();
+    if (path.trimmed().isEmpty() || isFilesystemRoot(path)) {
+        setError(error, QStringLiteral("A valid non-root file path is required."));
+        return false;
+    }
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
         setError(error, file.errorString());
@@ -62,6 +78,11 @@ bool FileOperations::createFile(const QString &path, QString *error)
 
 bool FileOperations::createDirectory(const QString &path, QString *error)
 {
+    if (error) error->clear();
+    if (path.trimmed().isEmpty() || isFilesystemRoot(path)) {
+        setError(error, QStringLiteral("A valid non-root directory path is required."));
+        return false;
+    }
     if (QFileInfo::exists(path)) {
         setError(error, QStringLiteral("The destination already exists."));
         return false;
@@ -75,6 +96,11 @@ bool FileOperations::createDirectory(const QString &path, QString *error)
 
 bool FileOperations::copyFile(const QString &source, const QString &destination, QString *error)
 {
+    if (error) error->clear();
+    if (source.trimmed().isEmpty() || destination.trimmed().isEmpty()) {
+        setError(error, QStringLiteral("Source and destination paths are required."));
+        return false;
+    }
     const QFileInfo sourceInfo(source);
     if (!sourceInfo.isFile() || sourceInfo.isSymLink()) {
         setError(error, QStringLiteral("The source must be a regular file, not a symbolic link."));
@@ -93,6 +119,11 @@ bool FileOperations::copyFile(const QString &source, const QString &destination,
 
 bool FileOperations::copyPath(const QString &source, const QString &destination, QString *error)
 {
+    if (error) error->clear();
+    if (source.trimmed().isEmpty() || destination.trimmed().isEmpty()) {
+        setError(error, QStringLiteral("Source and destination paths are required."));
+        return false;
+    }
     const QFileInfo info(source);
     if (!info.exists() || info.isSymLink()) {
         setError(error, QStringLiteral("The source does not exist or is a symbolic link."));
@@ -107,7 +138,7 @@ bool FileOperations::copyPath(const QString &source, const QString &destination,
     if (info.isDir()) {
         const QString prefix = sourcePath.endsWith(QDir::separator())
             ? sourcePath : sourcePath + QDir::separator();
-        if (destinationPath.startsWith(prefix, Qt::CaseSensitive)) {
+        if (destinationPath.startsWith(prefix, Qt::CaseInsensitive)) {
             setError(error, QStringLiteral("A directory cannot be copied into itself."));
             return false;
         }
@@ -118,6 +149,12 @@ bool FileOperations::copyPath(const QString &source, const QString &destination,
 
 bool FileOperations::movePath(const QString &source, const QString &destination, QString *error)
 {
+    if (error) error->clear();
+    if (source.trimmed().isEmpty() || destination.trimmed().isEmpty()
+        || isFilesystemRoot(source)) {
+        setError(error, QStringLiteral("A valid non-root source and destination are required."));
+        return false;
+    }
     const QFileInfo sourceInfo(source);
     if (!sourceInfo.exists() && !sourceInfo.isSymLink()) {
         setError(error, QStringLiteral("The source does not exist."));
@@ -132,7 +169,7 @@ bool FileOperations::movePath(const QString &source, const QString &destination,
         const QString destinationPath = QDir::cleanPath(QFileInfo(destination).absoluteFilePath());
         const QString prefix = sourcePath.endsWith(QDir::separator())
             ? sourcePath : sourcePath + QDir::separator();
-        if (destinationPath.startsWith(prefix, Qt::CaseSensitive)) {
+        if (destinationPath.startsWith(prefix, Qt::CaseInsensitive)) {
             setError(error, QStringLiteral("A directory cannot be moved into itself."));
             return false;
         }
@@ -158,6 +195,11 @@ bool FileOperations::movePath(const QString &source, const QString &destination,
 
 bool FileOperations::removePath(const QString &path, QString *error)
 {
+    if (error) error->clear();
+    if (path.trimmed().isEmpty() || isFilesystemRoot(path)) {
+        setError(error, QStringLiteral("Refusing to remove an empty path or filesystem root."));
+        return false;
+    }
     const QFileInfo info(path);
     if (!info.exists() && !info.isSymLink()) {
         setError(error, QStringLiteral("The item does not exist."));
