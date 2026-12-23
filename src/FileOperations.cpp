@@ -4,6 +4,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <functional>
 
 namespace {
 void setError(QString *target, const QString &message)
@@ -59,6 +60,178 @@ bool copyDirectoryTree(const QString &source, const QString &destination, QStrin
     }
     return true;
 }
+}
+
+namespace {
+bool calculateTreeSize(const QFileInfo &root, qint64 &total, QString *error)
+{
+    if (root.isSymLink()) {
+        setError(error, QStringLiteral("Symbolic links are not copied for safety."));
+        return false;
+    }
+    if (root.isFile()) {
+        total += root.size();
+        return true;
+    }
+    if (!root.isDir()) {
+        setError(error, QStringLiteral("The source contains an unsupported filesystem item."));
+        return false;
+    }
+    QDirIterator it(root.absoluteFilePath(),
+                    QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
+                    QDirIterator::NoIteratorFlags);
+    while (it.hasNext()) {
+        it.next();
+        if (!calculateTreeSize(it.fileInfo(), total, error))
+            return false;
+    }
+    return true;
+}
+
+bool copyFileStream(const QString &source, const QString &destination,
+                    qint64 &copied, qint64 total,
+                    const FileOperations::CopyProgress &progress, QString *error)
+{
+    QFile input(source);
+    if (!input.open(QIODevice::ReadOnly)) {
+        setError(error, input.errorString());
+        return false;
+    }
+    QFile output(destination);
+    if (!output.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+        setError(error, output.errorString());
+        return false;
+    }
+
+    constexpr qint64 chunkSize = 1024 * 1024;
+    while (!input.atEnd()) {
+        const QByteArray chunk = input.read(chunkSize);
+        if (chunk.isEmpty() && input.error() != QFileDevice::NoError) {
+            setError(error, input.errorString());
+            output.close();
+            QFile::remove(destination);
+            return false;
+        }
+        if (!chunk.isEmpty() && output.write(chunk) != chunk.size()) {
+            setError(error, output.errorString());
+            output.close();
+            QFile::remove(destination);
+            return false;
+        }
+        copied += chunk.size();
+        if (progress && !progress(copied, total)) {
+            setError(error, QStringLiteral("Copy operation was cancelled."));
+            output.close();
+            QFile::remove(destination);
+            return false;
+        }
+    }
+    if (!output.flush()) {
+        setError(error, output.errorString());
+        output.close();
+        QFile::remove(destination);
+        return false;
+    }
+    return true;
+}
+
+bool copyTreeStreaming(const QString &source, const QString &destination,
+                       qint64 &copied, qint64 total,
+                       const FileOperations::CopyProgress &progress, QString *error)
+{
+    const QFileInfo info(source);
+    if (info.isSymLink()) {
+        setError(error, QStringLiteral("Symbolic links are not copied for safety."));
+        return false;
+    }
+    if (info.isFile())
+        return copyFileStream(source, destination, copied, total, progress, error);
+    if (!info.isDir()) {
+        setError(error, QStringLiteral("The source contains an unsupported filesystem item."));
+        return false;
+    }
+    if (!QDir().mkdir(destination)) {
+        setError(error, QStringLiteral("The destination directory could not be created."));
+        return false;
+    }
+    QDir dir(source);
+    const QFileInfoList entries = dir.entryInfoList(
+        QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+    for (const QFileInfo &entry : entries) {
+        if (!copyTreeStreaming(entry.absoluteFilePath(),
+                               QDir(destination).filePath(entry.fileName()),
+                               copied, total, progress, error)) {
+            QDir(destination).removeRecursively();
+            return false;
+        }
+    }
+    return true;
+}
+}
+
+bool FileOperations::copyPathWithProgress(const QString &source, const QString &destination,
+                                          const CopyProgress &progress, QString *error)
+{
+    if (error) error->clear();
+    if (source.trimmed().isEmpty() || destination.trimmed().isEmpty()
+        || isFilesystemRoot(source)) {
+        setError(error, QStringLiteral("A valid non-root source and destination are required."));
+        return false;
+    }
+    const QFileInfo info(source);
+    if (!info.exists() || info.isSymLink()) {
+        setError(error, QStringLiteral("The source does not exist or is a symbolic link."));
+        return false;
+    }
+    const QString sourcePath = QDir::cleanPath(info.absoluteFilePath());
+    const QString destinationPath = QDir::cleanPath(QFileInfo(destination).absoluteFilePath());
+#ifdef Q_OS_WIN
+    const bool samePath = sourcePath.compare(destinationPath, Qt::CaseInsensitive) == 0;
+#else
+    const bool samePath = sourcePath == destinationPath;
+#endif
+    if (samePath || QFileInfo::exists(destinationPath)) {
+        setError(error, QStringLiteral("The destination must be new and different from the source."));
+        return false;
+    }
+    if (info.isDir()) {
+        const QString prefix = sourcePath.endsWith(QDir::separator())
+            ? sourcePath : sourcePath + QDir::separator();
+#ifdef Q_OS_WIN
+        const bool nested = destinationPath.startsWith(prefix, Qt::CaseInsensitive);
+#else
+        const bool nested = destinationPath.startsWith(prefix);
+#endif
+        if (nested) {
+            setError(error, QStringLiteral("A directory cannot be copied into itself."));
+            return false;
+        }
+    }
+
+    qint64 total = 0;
+    if (!calculateTreeSize(info, total, error))
+        return false;
+    qint64 copied = 0;
+    if (progress && !progress(0, total)) {
+        setError(error, QStringLiteral("Copy operation was cancelled."));
+        return false;
+    }
+    if (!copyTreeStreaming(sourcePath, destinationPath, copied, total, progress, error)) {
+        if (QFileInfo(destinationPath).isDir())
+            QDir(destinationPath).removeRecursively();
+        else
+            QFile::remove(destinationPath);
+        return false;
+    }
+    if (progress && !progress(total, total)) {
+        if (QFileInfo(destinationPath).isDir())
+            QDir(destinationPath).removeRecursively();
+        else
+            QFile::remove(destinationPath);
+        setError(error, QStringLiteral("Copy operation was cancelled."));
+        return false;
+    }
+    return true;
 }
 
 bool FileOperations::createFile(const QString &path, QString *error)
