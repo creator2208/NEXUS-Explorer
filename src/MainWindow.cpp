@@ -41,6 +41,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     QSettings settings;
     if (settings.contains("window/geometry"))
         restoreGeometry(settings.value("window/geometry").toByteArray());
+    const QStringList savedHistory = settings.value("navigation/history").toStringList();
+    for (const QString &entry : savedHistory)
+        if (QFileInfo(entry).isDir()) m_history.append(entry);
+    m_historyIndex = qBound(-1, settings.value("navigation/historyIndex", m_history.size() - 1).toInt(),
+                            m_history.size() - 1);
     m_fileModel = new QFileSystemModel(this);
     m_fileModel->setRootPath(QDir::rootPath());
     createUi();
@@ -142,6 +147,10 @@ void MainWindow::createUi()
     });
 
     auto *splitter = new QSplitter(Qt::Horizontal, central);
+    splitter->setObjectName("mainSplitter");
+    QSettings uiSettings;
+    if (uiSettings.contains("window/splitterState"))
+        splitter->restoreState(uiSettings.value("window/splitterState").toByteArray());
     m_sidebar = new QTreeView(splitter);
     m_sidebar->setModel(m_fileModel);
     m_sidebar->setRootIndex(m_fileModel->index(QDir::rootPath()));
@@ -372,6 +381,10 @@ void MainWindow::closeEvent(QCloseEvent *event)
     settings.setValue("window/geometry", saveGeometry());
     settings.setValue("navigation/lastDirectory", m_currentPath);
     settings.setValue("appearance/darkTheme", !styleSheet().isEmpty());
+    settings.setValue("navigation/history", m_history);
+    settings.setValue("navigation/historyIndex", m_historyIndex);
+    if (auto *splitter = findChild<QSplitter *>("mainSplitter"))
+        settings.setValue("window/splitterState", splitter->saveState());
     settings.sync();
     QMainWindow::closeEvent(event);
 }
