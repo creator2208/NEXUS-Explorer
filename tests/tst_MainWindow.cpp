@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "CopyWorker.h"
 
 #include <QAction>
 #include <QDir>
@@ -19,6 +20,8 @@ private slots:
     void navigationHistoryIsIndependentPerTab();
     void newNavigationTruncatesForwardHistory();
     void navigationShortcutsAreRegistered();
+    void copyWorkerCompletesAndReportsProgress();
+    void copyWorkerHonorsPreRunCancellation();
 };
 
 void MainWindowTest::tabsKeepIndependentDirectories()
@@ -140,6 +143,52 @@ void MainWindowTest::navigationShortcutsAreRegistered()
     };
     for (const QString &name : names)
         QVERIFY2(window.findChild<QAction *>(name), qPrintable(name));
+}
+
+void MainWindowTest::copyWorkerCompletesAndReportsProgress()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = dir.filePath("worker-source.bin");
+    QFile file(source);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(QByteArray(2 * 1024 * 1024, 75)), qint64(2 * 1024 * 1024));
+    file.close();
+
+    CopyWorker worker(source, dir.filePath("worker-copy.bin"));
+    QSignalSpy progressSpy(&worker, &CopyWorker::progressChanged);
+    QSignalSpy finishedSpy(&worker, &CopyWorker::finished);
+    QVERIFY(progressSpy.isValid());
+    QVERIFY(finishedSpy.isValid());
+    worker.run();
+
+    QCOMPARE(finishedSpy.size(), 1);
+    const QList<QVariant> result = finishedSpy.takeFirst();
+    QVERIFY(result.at(0).toBool());
+    QVERIFY(progressSpy.size() >= 2);
+    QVERIFY(QFileInfo::exists(dir.filePath("worker-copy.bin")));
+}
+
+void MainWindowTest::copyWorkerHonorsPreRunCancellation()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = dir.filePath("cancel-source.bin");
+    QFile file(source);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(QByteArray(1024, 65)), qint64(1024));
+    file.close();
+
+    CopyWorker worker(source, dir.filePath("cancel-copy.bin"));
+    QSignalSpy finishedSpy(&worker, &CopyWorker::finished);
+    worker.cancel();
+    worker.run();
+
+    QCOMPARE(finishedSpy.size(), 1);
+    const QList<QVariant> result = finishedSpy.takeFirst();
+    QVERIFY(!result.at(0).toBool());
+    QVERIFY(result.at(1).toString().contains("cancelled", Qt::CaseInsensitive));
+    QVERIFY(!QFileInfo::exists(dir.filePath("cancel-copy.bin")));
 }
 
 QTEST_MAIN(MainWindowTest)
