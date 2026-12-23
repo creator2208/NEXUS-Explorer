@@ -24,6 +24,8 @@ private slots:
     void refusesFilesystemRootCopy();
     void movesDirectoryTree();
     void removesDirectoryTree();
+    void rejectsDirectoryCopyCollision();
+    void reportsMissingSource();
 };
 
 void FileOperationsTest::createsFile()
@@ -199,6 +201,28 @@ void FileOperationsTest::removesDirectoryTree()
     QString error;
     QVERIFY2(FileOperations::removePath(path, &error), qPrintable(error));
     QVERIFY(!QFileInfo::exists(path));
+}
+
+void FileOperationsTest::rejectsDirectoryCopyCollision()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = dir.filePath("source");
+    const QString destination = dir.filePath("destination");
+    QVERIFY(QDir().mkpath(source));
+    QVERIFY(QDir().mkpath(destination));
+    QString error;
+    QVERIFY(!FileOperations::copyPath(source, destination, &error));
+    QVERIFY(!error.isEmpty());
+}
+
+void FileOperationsTest::reportsMissingSource()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QString error;
+    QVERIFY(!FileOperations::copyPath(dir.filePath("missing"), dir.filePath("out"), &error));
+    QVERIFY(!error.isEmpty());
 }
 
 QTEST_GUILESS_MAIN(FileOperationsTest)
