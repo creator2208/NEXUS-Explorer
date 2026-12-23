@@ -49,5 +49,6 @@ protected:
     CopyWorker *m_copyWorker = nullptr;
     QThread *m_hashThread = nullptr;
     HashWorker *m_hashWorker = nullptr;
-    QThread *m_moveThread = nullptr;\n    MoveWorker *m_moveWorker = nullptr;
+    QThread *m_moveThread = nullptr;
+    MoveWorker *m_moveWorker = nullptr;
 };
