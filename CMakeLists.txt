@@ -21,6 +21,8 @@ qt_add_executable(NEXUS-Explorer WIN32
     src/HashWorker.h
     src/MoveWorker.cpp
     src/MoveWorker.h
+    src/FileOperationQueue.cpp
+    src/FileOperationQueue.h
 )
 
 target_link_libraries(NEXUS-Explorer PRIVATE Qt6::Widgets)
