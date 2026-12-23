@@ -66,7 +66,9 @@ void MainWindow::createUi()
 
     auto *top = new QHBoxLayout;
     auto *back = new QPushButton("←", central);
+    back->setObjectName("backButton");
     auto *forward = new QPushButton("→", central);
+    forward->setObjectName("forwardButton");
     auto *up = new QPushButton("↑", central);
     m_address = new QLineEdit(central);
     m_address->setObjectName("addressBar");
