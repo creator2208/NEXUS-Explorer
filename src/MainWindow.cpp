@@ -28,6 +28,7 @@
 #include <QProcess>
 #include <QProgressDialog>
 #include <QThread>
+#include <QTimer>
 #include <QPushButton>
 #include <QSplitter>
 #include <QStandardPaths>
@@ -488,13 +489,16 @@ void MainWindow::showContextMenu(const QPoint &position)
 
 void MainWindow::startAsyncCopy(const QString &source, const QString &destination, quint64 existingTaskId)
 {
-    if (m_operationQueue->activeTaskId() != 0) {
-        QMessageBox::information(this, "File Operations", "Another file operation is currently running.");
+    if (m_operationQueue->activeTaskId() != 0
+        && m_operationQueue->activeTaskId() != existingTaskId) {
+        if (!existingTaskId)
+            m_operationQueue->enqueue(FileOperationQueue::Type::Copy, source, destination);
         return;
     }
     m_copyTaskId = existingTaskId ? existingTaskId
         : m_operationQueue->enqueue(FileOperationQueue::Type::Copy, source, destination);
-    m_operationQueue->startNext();
+    if (m_operationQueue->activeTaskId() == 0)
+        m_operationQueue->startNext();
     if (m_copyThread && m_copyThread->isRunning()) {
         QMessageBox::information(this, "Copy file", "A copy operation is already running.");
         return;
@@ -503,7 +507,7 @@ void MainWindow::startAsyncCopy(const QString &source, const QString &destinatio
     auto *dialog = new QProgressDialog("Preparing copy...", "Cancel", 0, 1000, this);
     dialog->setObjectName("copyProgressDialog");
     dialog->setWindowTitle("NEXUS Explorer — Copy");
-    dialog->setWindowModality(Qt::WindowModal);
+    dialog->setWindowModality(Qt::NonModal);
     dialog->setMinimumDuration(0);
     dialog->setAutoClose(false);
     dialog->setAutoReset(false);
@@ -550,6 +554,7 @@ void MainWindow::startAsyncCopy(const QString &source, const QString &destinatio
             m_copyThread->deleteLater();
             m_copyThread = nullptr;
         }
+        QTimer::singleShot(0, this, &MainWindow::startNextQueuedOperation);
     });
     m_copyThread->start();
     dialog->show();
@@ -557,13 +562,16 @@ void MainWindow::startAsyncCopy(const QString &source, const QString &destinatio
 
 void MainWindow::startAsyncMove(const QString &source, const QString &destination, quint64 existingTaskId)
 {
-    if (m_operationQueue->activeTaskId() != 0) {
-        QMessageBox::information(this, "File Operations", "Another file operation is currently running.");
+    if (m_operationQueue->activeTaskId() != 0
+        && m_operationQueue->activeTaskId() != existingTaskId) {
+        if (!existingTaskId)
+            m_operationQueue->enqueue(FileOperationQueue::Type::Move, source, destination);
         return;
     }
     m_moveTaskId = existingTaskId ? existingTaskId
         : m_operationQueue->enqueue(FileOperationQueue::Type::Move, source, destination);
-    m_operationQueue->startNext();
+    if (m_operationQueue->activeTaskId() == 0)
+        m_operationQueue->startNext();
     if (m_moveThread && m_moveThread->isRunning()) {
         QMessageBox::information(this, "Move item", "A move operation is already running.");
         return;
@@ -622,10 +630,37 @@ void MainWindow::startAsyncMove(const QString &source, const QString &destinatio
             m_moveThread->deleteLater();
             m_moveThread = nullptr;
         }
+        QTimer::singleShot(0, this, &MainWindow::startNextQueuedOperation);
     });
 
     m_moveThread->start();
     dialog->show();
+}
+
+void MainWindow::startNextQueuedOperation()
+{
+    if (!m_operationQueue || m_operationQueue->activeTaskId() != 0)
+        return;
+    if (!m_operationQueue->startNext())
+        return;
+
+    const quint64 id = m_operationQueue->activeTaskId();
+    const auto task = m_operationQueue->task(id);
+    switch (task.type) {
+    case FileOperationQueue::Type::Copy:
+        startAsyncCopy(task.source, task.destination, id);
+        break;
+    case FileOperationQueue::Type::Move:
+        startAsyncMove(task.source, task.destination, id);
+        break;
+    case FileOperationQueue::Type::Hash:
+        startAsyncHash(task.source, id);
+        break;
+    case FileOperationQueue::Type::Delete:
+        m_operationQueue->finish(id, false, "Delete worker is not implemented yet.");
+        QTimer::singleShot(0, this, &MainWindow::startNextQueuedOperation);
+        break;
+    }
 }
 
 void MainWindow::calculateSelectedHash()
@@ -646,16 +681,22 @@ void MainWindow::calculateSelectedHash()
 void MainWindow::startAsyncHash(const QString &filePath, quint64 existingTaskId)
 {
     if (!QFileInfo(filePath).isFile()) {
-        QMessageBox::information(this, "SHA-256", "Select a regular file to calculate its hash.");
+        if (existingTaskId)
+            m_operationQueue->finish(existingTaskId, false, "Source file no longer exists.");
+        else
+            QMessageBox::information(this, "SHA-256", "Select a regular file to calculate its hash.");
         return;
     }
-    if (m_operationQueue->activeTaskId() != 0) {
-        QMessageBox::information(this, "File Operations", "Another file operation is currently running.");
+    if (m_operationQueue->activeTaskId() != 0
+        && m_operationQueue->activeTaskId() != existingTaskId) {
+        if (!existingTaskId)
+            m_operationQueue->enqueue(FileOperationQueue::Type::Hash, filePath);
         return;
     }
     m_hashTaskId = existingTaskId ? existingTaskId
         : m_operationQueue->enqueue(FileOperationQueue::Type::Hash, filePath);
-    m_operationQueue->startNext();
+    if (m_operationQueue->activeTaskId() == 0)
+        m_operationQueue->startNext();
     if (m_hashThread && m_hashThread->isRunning()) {
         QMessageBox::information(this, "SHA-256", "A hash operation is already running.");
         return;
@@ -716,6 +757,7 @@ void MainWindow::startAsyncHash(const QString &filePath, quint64 existingTaskId)
             m_hashThread->deleteLater();
             m_hashThread = nullptr;
         }
+        QTimer::singleShot(0, this, &MainWindow::startNextQueuedOperation);
     });
 
     m_hashThread->start();
