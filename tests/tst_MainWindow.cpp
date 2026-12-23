@@ -1,6 +1,6 @@
 #include "MainWindow.h"
 #include "CopyWorker.h"
-#include "HashWorker.h"
+#include "HashWorker.h"\n#include "MoveWorker.h"
 
 #include <QAction>
 #include <QDir>
@@ -25,7 +25,7 @@ private slots:
     void copyWorkerCompletesAndReportsProgress();
     void copyWorkerHonorsPreRunCancellation();
     void hashWorkerReturnsSha256AndProgress();
-    void hashWorkerHonorsCancellation();
+    void hashWorkerHonorsCancellation();\n    void moveWorkerMovesFileAndReportsProgress();\n    void moveWorkerHonorsCancellation();
 };
 
 void MainWindowTest::tabsKeepIndependentDirectories()
@@ -193,6 +193,53 @@ void MainWindowTest::copyWorkerHonorsPreRunCancellation()
     QVERIFY(!result.at(0).toBool());
     QVERIFY(result.at(1).toString().contains("cancelled", Qt::CaseInsensitive));
     QVERIFY(!QFileInfo::exists(dir.filePath("cancel-copy.bin")));
+}
+
+void MainWindowTest::moveWorkerMovesFileAndReportsProgress()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = dir.filePath("move-source.bin");
+    QFile file(source);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(QByteArray(1024 * 1024, 77)), qint64(1024 * 1024));
+    file.close();
+
+    const QString destination = dir.filePath("move-destination.bin");
+    MoveWorker worker(source, destination);
+    QSignalSpy progressSpy(&worker, &MoveWorker::progressChanged);
+    QSignalSpy finishedSpy(&worker, &MoveWorker::finished);
+    worker.run();
+
+    QCOMPARE(finishedSpy.size(), 1);
+    const QList<QVariant> result = finishedSpy.takeFirst();
+    QVERIFY(result.at(0).toBool());
+    QVERIFY(progressSpy.size() >= 2);
+    QVERIFY(!QFileInfo::exists(source));
+    QVERIFY(QFileInfo::exists(destination));
+}
+
+void MainWindowTest::moveWorkerHonorsCancellation()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = dir.filePath("move-cancel-source.bin");
+    QFile file(source);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(QByteArray(2048, 88)), qint64(2048));
+    file.close();
+
+    MoveWorker worker(source, dir.filePath("move-cancel-destination.bin"));
+    QSignalSpy finishedSpy(&worker, &MoveWorker::finished);
+    worker.cancel();
+    worker.run();
+
+    QCOMPARE(finishedSpy.size(), 1);
+    const QList<QVariant> result = finishedSpy.takeFirst();
+    QVERIFY(!result.at(0).toBool());
+    QVERIFY(result.at(1).toString().contains("cancelled", Qt::CaseInsensitive));
+    QVERIFY(QFileInfo::exists(source));
+    QVERIFY(!QFileInfo::exists(dir.filePath("move-cancel-destination.bin")));
 }
 
 QTEST_MAIN(MainWindowTest)
