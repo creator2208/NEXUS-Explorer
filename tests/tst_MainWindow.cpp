@@ -35,6 +35,8 @@ private slots:
     void moveWorkerHonorsCancellation();
     void operationQueueRunsTasksSequentially();
     void operationQueueCancelsQueuedTasks();
+    void operationQueueRetriesFailedTasks();
+    void operationQueueClearsFinishedHistory();
     void operationsDockIsAvailable();
 };
 
@@ -299,13 +301,42 @@ void MainWindowTest::moveWorkerHonorsCancellation()
     QVERIFY(!QFileInfo::exists(dir.filePath("move-cancel-destination.bin")));
 }
 
+void MainWindowTest::operationQueueRetriesFailedTasks()
+{
+    FileOperationQueue queue;
+    const quint64 id = queue.enqueue(FileOperationQueue::Type::Copy, "source", "destination");
+    QVERIFY(queue.startNext());
+    QVERIFY(queue.finish(id, false, "simulated failure"));
+    QVERIFY(queue.retry(id));
+    QCOMPARE(queue.task(id).state, FileOperationQueue::State::Queued);
+    QVERIFY(queue.startNext());
+    QVERIFY(queue.finish(id, true));
+    QCOMPARE(queue.task(id).state, FileOperationQueue::State::Completed);
+}
+
+void MainWindowTest::operationQueueClearsFinishedHistory()
+{
+    FileOperationQueue queue;
+    const quint64 completed = queue.enqueue(FileOperationQueue::Type::Hash, "file");
+    QVERIFY(queue.startNext());
+    QVERIFY(queue.finish(completed, true));
+    const quint64 queued = queue.enqueue(FileOperationQueue::Type::Copy, "source", "target");
+    QVERIFY(queue.cancel(queued));
+    QCOMPARE(queue.clearFinished(), 2);
+    QVERIFY(queue.tasks().isEmpty());
+}
+
 void MainWindowTest::operationsDockIsAvailable()
 {
     MainWindow window;
     auto *dock = window.findChild<QDockWidget *>("fileOperationsDock");
     auto *table = window.findChild<QTableWidget *>("fileOperationsTable");
+    auto *cancel = window.findChild<QPushButton *>("cancelOperationButton");
+    auto *clear = window.findChild<QPushButton *>("clearFinishedOperationsButton");
     QVERIFY(dock);
     QVERIFY(table);
+    QVERIFY(cancel);
+    QVERIFY(clear);
     QCOMPARE(table->columnCount(), 4);
     QCOMPARE(table->horizontalHeaderItem(0)->text(), QString("Operation"));
     QCOMPARE(table->horizontalHeaderItem(2)->text(), QString("Status"));
