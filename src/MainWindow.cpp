@@ -418,6 +418,10 @@ void MainWindow::calculateSelectedHash()
 
 void MainWindow::startAsyncHash(const QString &filePath)
 {
+    if (!QFileInfo(filePath).isFile()) {
+        QMessageBox::information(this, "SHA-256", "Select a regular file to calculate its hash.");
+        return;
+    }
     if (m_hashThread && m_hashThread->isRunning()) {
         QMessageBox::information(this, "SHA-256", "A hash operation is already running.");
         return;
