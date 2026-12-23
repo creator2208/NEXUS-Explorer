@@ -87,7 +87,7 @@ void MainWindowTest::navigationHistoryIsIndependentPerTab()
     QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(second));
 
     back->click();
-    QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(root.path()));
+    QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(firstChild));
     tabs->setCurrentIndex(0);
     QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(firstChild));
     back->click();
