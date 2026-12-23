@@ -1,6 +1,10 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QtGlobal>
+
+class FileOperationQueue;
+class QTableWidget;
 
 class QCloseEvent;
 class QThread;
@@ -24,6 +28,8 @@ public:
 private:
     void createUi();
     void createDeveloperDock();
+    void createOperationsDock();
+    void refreshOperationsTable();
     void navigate(const QString &path, bool recordHistory = true);
     void addTab(const QString &path);
     void showContextMenu(const QPoint &position);
@@ -44,6 +50,11 @@ protected:
     QLineEdit *m_address = nullptr;
     QLineEdit *m_search = nullptr;
     QLabel *m_status = nullptr;
+    FileOperationQueue *m_operationQueue = nullptr;
+    QTableWidget *m_operationsTable = nullptr;
+    quint64 m_copyTaskId = 0;
+    quint64 m_moveTaskId = 0;
+    quint64 m_hashTaskId = 0;
     QString m_currentPath;
     QThread *m_copyThread = nullptr;
     CopyWorker *m_copyWorker = nullptr;
