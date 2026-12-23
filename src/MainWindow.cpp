@@ -129,6 +129,18 @@ void MainWindow::createUi()
     }
     layout->addWidget(toolbar);
 
+    auto *newTabAction = new QAction("New tab", this);
+    newTabAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_T));
+    addAction(newTabAction);
+    connect(newTabAction, &QAction::triggered, this, [this] { addTab(m_currentPath); });
+
+    auto *closeTabAction = new QAction("Close tab", this);
+    closeTabAction->setShortcut(QKeySequence::Close);
+    addAction(closeTabAction);
+    connect(closeTabAction, &QAction::triggered, this, [this] {
+        if (m_tabs->count() > 1) m_tabs->removeTab(m_tabs->currentIndex());
+    });
+
     auto *splitter = new QSplitter(Qt::Horizontal, central);
     m_sidebar = new QTreeView(splitter);
     m_sidebar->setModel(m_fileModel);
