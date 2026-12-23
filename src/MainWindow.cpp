@@ -533,7 +533,7 @@ void MainWindow::startAsyncHash(const QString &filePath)
         if (success) {
             m_status->setText("SHA-256 calculated.");
             QMessageBox::information(this, "SHA-256",
-                QFileInfo(filePath).fileName() + "\\n" + digest);
+                QFileInfo(filePath).fileName() + "\n" + digest);
         } else if (error.contains("cancelled", Qt::CaseInsensitive)) {
             m_status->setText("Hash cancelled.");
         } else {
