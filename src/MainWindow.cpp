@@ -495,14 +495,12 @@ void MainWindow::startAsyncCopy(const QString &source, const QString &destinatio
             m_operationQueue->enqueue(FileOperationQueue::Type::Copy, source, destination);
         return;
     }
+    if (m_copyThread && m_copyThread->isRunning())
+        return;
     m_copyTaskId = existingTaskId ? existingTaskId
         : m_operationQueue->enqueue(FileOperationQueue::Type::Copy, source, destination);
     if (m_operationQueue->activeTaskId() == 0)
         m_operationQueue->startNext();
-    if (m_copyThread && m_copyThread->isRunning()) {
-        QMessageBox::information(this, "Copy file", "A copy operation is already running.");
-        return;
-    }
 
     auto *dialog = new QProgressDialog("Preparing copy...", "Cancel", 0, 1000, this);
     dialog->setObjectName("copyProgressDialog");
@@ -568,14 +566,12 @@ void MainWindow::startAsyncMove(const QString &source, const QString &destinatio
             m_operationQueue->enqueue(FileOperationQueue::Type::Move, source, destination);
         return;
     }
+    if (m_moveThread && m_moveThread->isRunning())
+        return;
     m_moveTaskId = existingTaskId ? existingTaskId
         : m_operationQueue->enqueue(FileOperationQueue::Type::Move, source, destination);
     if (m_operationQueue->activeTaskId() == 0)
         m_operationQueue->startNext();
-    if (m_moveThread && m_moveThread->isRunning()) {
-        QMessageBox::information(this, "Move item", "A move operation is already running.");
-        return;
-    }
 
     auto *dialog = new QProgressDialog("Preparing move...", "Cancel", 0, 1000, this);
     dialog->setObjectName("moveProgressDialog");
@@ -693,14 +689,12 @@ void MainWindow::startAsyncHash(const QString &filePath, quint64 existingTaskId)
             m_operationQueue->enqueue(FileOperationQueue::Type::Hash, filePath);
         return;
     }
+    if (m_hashThread && m_hashThread->isRunning())
+        return;
     m_hashTaskId = existingTaskId ? existingTaskId
         : m_operationQueue->enqueue(FileOperationQueue::Type::Hash, filePath);
     if (m_operationQueue->activeTaskId() == 0)
         m_operationQueue->startNext();
-    if (m_hashThread && m_hashThread->isRunning()) {
-        QMessageBox::information(this, "SHA-256", "A hash operation is already running.");
-        return;
-    }
 
     auto *dialog = new QProgressDialog("Preparing SHA-256...", "Cancel", 0, 1000, this);
     dialog->setObjectName("hashProgressDialog");
