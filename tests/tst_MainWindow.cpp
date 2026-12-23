@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 
+#include <QDir>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTabWidget>
