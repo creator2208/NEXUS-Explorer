@@ -143,7 +143,11 @@ void MainWindow::createUi()
     closeTabAction->setShortcut(QKeySequence::Close);
     addAction(closeTabAction);
     connect(closeTabAction, &QAction::triggered, this, [this] {
-        if (m_tabs->count() > 1) m_tabs->removeTab(m_tabs->currentIndex());
+        if (m_tabs->count() <= 1) return;
+        const int index = m_tabs->currentIndex();
+        QWidget *page = m_tabs->widget(index);
+        m_tabs->removeTab(index);
+        page->deleteLater();
     });
 
     auto *splitter = new QSplitter(Qt::Horizontal, central);
@@ -162,7 +166,21 @@ void MainWindow::createUi()
     m_tabs->setTabsClosable(true);
     m_tabs->setMovable(true);
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, [this](int index) {
-        if (m_tabs->count() > 1) m_tabs->removeTab(index);
+        if (m_tabs->count() <= 1) return;
+        QWidget *page = m_tabs->widget(index);
+        m_tabs->removeTab(index);
+        page->deleteLater();
+    });
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
+        if (index < 0) return;
+        auto *view = qobject_cast<QTableView *>(m_tabs->widget(index));
+        if (!view) return;
+        m_currentPath = view->property("directoryPath").toString();
+        m_address->setText(m_currentPath);
+        m_status->setText(m_currentPath);
+        m_search->clear();
+        for (int row = 0; row < view->model()->rowCount(); ++row)
+            view->setRowHidden(row, false);
     });
     splitter->addWidget(m_sidebar);
     splitter->addWidget(m_tabs);
@@ -216,7 +234,10 @@ void MainWindow::addTab(const QString &path)
         else QDesktopServices::openUrl(QUrl::fromLocalFile(path));
     });
     connect(view, &QWidget::customContextMenuRequested, this, &MainWindow::showContextMenu);
-    const int index = m_tabs->addTab(view, QFileInfo(path).fileName().isEmpty() ? path : QFileInfo(path).fileName());
+    const QString absolutePath = QDir(path).absolutePath();
+    view->setProperty("directoryPath", absolutePath);
+    const int index = m_tabs->addTab(view, QFileInfo(absolutePath).fileName().isEmpty()
+        ? absolutePath : QFileInfo(absolutePath).fileName());
     m_tabs->setCurrentIndex(index);
 }
 
@@ -236,6 +257,7 @@ void MainWindow::navigate(const QString &path, bool recordHistory)
     m_address->setText(absolute);
     if (auto *view = qobject_cast<QTableView *>(m_tabs->currentWidget())) {
         view->setRootIndex(m_fileModel->index(absolute));
+        view->setProperty("directoryPath", absolute);
         const QString tabName = QFileInfo(absolute).fileName().isEmpty()
             ? absolute : QFileInfo(absolute).fileName();
         m_tabs->setTabText(m_tabs->currentIndex(), tabName);
