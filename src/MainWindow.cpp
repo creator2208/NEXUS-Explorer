@@ -371,7 +371,7 @@ void MainWindow::startAsyncCopy(const QString &source, const QString &destinatio
     m_copyWorker->moveToThread(m_copyThread);
 
     connect(m_copyThread, &QThread::started, m_copyWorker, &CopyWorker::run);
-    connect(dialog, &QProgressDialog::canceled, m_copyWorker, &CopyWorker::cancel);
+    connect(dialog, &QProgressDialog::canceled, this, [worker = m_copyWorker] { worker->cancel(); });
     connect(m_copyWorker, &CopyWorker::progressChanged, this,
             [dialog](qint64 copied, qint64 total) {
         if (total <= 0) {
@@ -399,9 +399,14 @@ void MainWindow::startAsyncCopy(const QString &source, const QString &destinatio
         }
         m_copyWorker = nullptr;
     });
-    connect(m_copyWorker, &CopyWorker::finished, m_copyThread, &QThread::quit);
+    connect(m_copyWorker, &CopyWorker::finished, m_copyThread, &QThread::quit, Qt::DirectConnection);
     connect(m_copyThread, &QThread::finished, m_copyWorker, &QObject::deleteLater);
-    connect(m_copyThread, &QThread::finished, m_copyThread, &QObject::deleteLater);
+    connect(m_copyThread, &QThread::finished, this, [this] {
+        if (m_copyThread) {
+            m_copyThread->deleteLater();
+            m_copyThread = nullptr;
+        }
+    });
     m_copyThread->start();
     dialog->show();
 }
