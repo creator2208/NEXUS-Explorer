@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 #include "FileOperations.h"
 #include "CopyWorker.h"
+#include "HashWorker.h"
 
 #include <QAction>
 #include <functional>
@@ -335,18 +336,7 @@ void MainWindow::showContextMenu(const QPoint &position)
         else QDesktopServices::openUrl(QUrl::fromLocalFile(path));
     } else if (chosen == copy && !path.isEmpty()) QApplication::clipboard()->setText(path);
     else if (chosen == hash && !path.isEmpty()) {
-        QFile file(path);
-        if (!file.open(QIODevice::ReadOnly)) { QMessageBox::warning(this, "Hash", file.errorString()); return; }
-        QCryptographicHash hash(QCryptographicHash::Sha256);
-        while (!file.atEnd()) {
-            const QByteArray chunk = file.read(1024 * 1024);
-            if (chunk.isEmpty() && file.error() != QFileDevice::NoError) {
-                QMessageBox::warning(this, "Hash", file.errorString());
-                return;
-            }
-            hash.addData(chunk);
-        }
-        QMessageBox::information(this, "SHA-256", QString::fromLatin1(hash.result().toHex()));
+        startAsyncHash(path);
     }
 }
 
@@ -415,21 +405,81 @@ void MainWindow::calculateSelectedHash()
 {
     auto *view = qobject_cast<QTableView *>(m_tabs->currentWidget());
     if (!view || view->selectionModel()->selectedRows().isEmpty()) {
-        QMessageBox::information(this, "Hash file", "Select a file first."); return;
+        QMessageBox::information(this, "Hash file", "Select a file first.");
+        return;
     }
     const QString path = m_fileModel->filePath(view->selectionModel()->selectedRows().first());
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) { QMessageBox::warning(this, "Hash", file.errorString()); return; }
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    while (!file.atEnd()) {
-        const QByteArray chunk = file.read(1024 * 1024);
-        if (chunk.isEmpty() && file.error() != QFileDevice::NoError) {
-            QMessageBox::warning(this, "Hash", file.errorString());
+    if (!QFileInfo(path).isFile()) {
+        QMessageBox::information(this, "Hash file", "Select a regular file first.");
+        return;
+    }
+    startAsyncHash(path);
+}
+
+void MainWindow::startAsyncHash(const QString &filePath)
+{
+    if (m_hashThread && m_hashThread->isRunning()) {
+        QMessageBox::information(this, "SHA-256", "A hash operation is already running.");
+        return;
+    }
+
+    auto *dialog = new QProgressDialog("Preparing SHA-256...", "Cancel", 0, 1000, this);
+    dialog->setObjectName("hashProgressDialog");
+    dialog->setWindowTitle("NEXUS Explorer — SHA-256");
+    dialog->setWindowModality(Qt::WindowModal);
+    dialog->setMinimumDuration(0);
+    dialog->setAutoClose(false);
+    dialog->setAutoReset(false);
+
+    m_hashThread = new QThread(this);
+    m_hashWorker = new HashWorker(filePath);
+    m_hashWorker->moveToThread(m_hashThread);
+
+    connect(m_hashThread, &QThread::started, m_hashWorker, &HashWorker::run);
+    connect(dialog, &QProgressDialog::canceled, this, [worker = m_hashWorker] {
+        worker->cancel();
+    });
+    connect(m_hashWorker, &HashWorker::progressChanged, this,
+            [dialog](qint64 processed, qint64 total) {
+        if (total <= 0) {
+            dialog->setRange(0, 0);
+            dialog->setLabelText("Hashing empty file...");
             return;
         }
-        hash.addData(chunk);
-    }
-    QMessageBox::information(this, "SHA-256", QString::fromLatin1(hash.result().toHex()));
+        dialog->setRange(0, 1000);
+        const int value = static_cast<int>(
+            (static_cast<long double>(processed) * 1000.0L) / total);
+        dialog->setValue(qBound(0, value, 1000));
+        dialog->setLabelText(QString("Hashing... %1 / %2 bytes").arg(processed).arg(total));
+    });
+    connect(m_hashWorker, &HashWorker::finished, this,
+            [this, dialog, filePath](bool success, const QString &digest, const QString &error) {
+        dialog->reset();
+        dialog->deleteLater();
+        m_hashWorker = nullptr;
+        if (success) {
+            m_status->setText("SHA-256 calculated.");
+            QMessageBox::information(this, "SHA-256",
+                QFileInfo(filePath).fileName() + "\\n" + digest);
+        } else if (error.contains("cancelled", Qt::CaseInsensitive)) {
+            m_status->setText("Hash cancelled.");
+        } else {
+            m_status->setText("Hash failed.");
+            QMessageBox::warning(this, "SHA-256", error);
+        }
+    });
+    connect(m_hashWorker, &HashWorker::finished, m_hashThread, &QThread::quit,
+            Qt::DirectConnection);
+    connect(m_hashThread, &QThread::finished, m_hashWorker, &QObject::deleteLater);
+    connect(m_hashThread, &QThread::finished, this, [this] {
+        if (m_hashThread) {
+            m_hashThread->deleteLater();
+            m_hashThread = nullptr;
+        }
+    });
+
+    m_hashThread->start();
+    dialog->show();
 }
 
 void MainWindow::launchTerminal()
@@ -518,6 +568,13 @@ void MainWindow::closeEvent(QCloseEvent *event)
         m_copyThread->wait();
         m_copyWorker = nullptr;
         m_copyThread = nullptr;
+    }
+    if (m_hashWorker && m_hashThread && m_hashThread->isRunning()) {
+        m_hashWorker->cancel();
+        m_hashThread->quit();
+        m_hashThread->wait();
+        m_hashWorker = nullptr;
+        m_hashThread = nullptr;
     }
     QSettings settings;
     settings.setValue("window/geometry", saveGeometry());
