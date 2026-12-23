@@ -172,7 +172,9 @@ void MainWindow::createUi()
         if (!view) return;
         for (int row = 0; row < view->model()->rowCount(); ++row) {
             const QModelIndex index = view->model()->index(row, 0);
-            view->setRowHidden(row, !index.data().toString().contains(term, Qt::CaseInsensitive));
+            const bool matches = term.isEmpty()
+                || index.data().toString().contains(term, Qt::CaseInsensitive);
+            view->setRowHidden(row, !matches);
         }
     });
 }
