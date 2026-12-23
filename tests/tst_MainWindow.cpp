@@ -16,6 +16,8 @@ class MainWindowTest final : public QObject
 private slots:
     void tabsKeepIndependentDirectories();
     void navigationHistoryIsIndependentPerTab();
+    void newNavigationTruncatesForwardHistory();
+    void navigationShortcutsAreRegistered();
 };
 
 void MainWindowTest::tabsKeepIndependentDirectories()
@@ -95,6 +97,48 @@ void MainWindowTest::navigationHistoryIsIndependentPerTab()
     QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(first));
     forward->click();
     QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(firstChild));
+}
+
+
+void MainWindowTest::newNavigationTruncatesForwardHistory()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString a = root.filePath("a");
+    const QString b = root.filePath("b");
+    const QString c = root.filePath("c");
+    QVERIFY(QDir().mkpath(a));
+    QVERIFY(QDir().mkpath(b));
+    QVERIFY(QDir().mkpath(c));
+
+    MainWindow window;
+    auto *address = window.findChild<QLineEdit *>("addressBar");
+    auto *back = window.findChild<QPushButton *>("backButton");
+    auto *forward = window.findChild<QPushButton *>("forwardButton");
+    QVERIFY(address && back && forward);
+
+    address->setText(a);
+    QVERIFY(QMetaObject::invokeMethod(address, "returnPressed", Qt::DirectConnection));
+    address->setText(b);
+    QVERIFY(QMetaObject::invokeMethod(address, "returnPressed", Qt::DirectConnection));
+    back->click();
+    QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(a));
+
+    address->setText(c);
+    QVERIFY(QMetaObject::invokeMethod(address, "returnPressed", Qt::DirectConnection));
+    forward->click();
+    QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(c));
+}
+
+void MainWindowTest::navigationShortcutsAreRegistered()
+{
+    MainWindow window;
+    const QStringList names = {
+        "navigateBackAction", "navigateForwardAction", "navigateUpAction",
+        "focusAddressAction", "focusSearchAction"
+    };
+    for (const QString &name : names)
+        QVERIFY2(window.findChild<QAction *>(name), qPrintable(name));
 }
 
 QTEST_MAIN(MainWindowTest)
