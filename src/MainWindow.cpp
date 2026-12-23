@@ -88,9 +88,12 @@ void MainWindow::createOperationsDock()
     auto *controls = new QHBoxLayout;
     auto *cancelButton = new QPushButton("Cancel selected", panel);
     cancelButton->setObjectName("cancelOperationButton");
+    auto *retryButton = new QPushButton("Retry selected", panel);
+    retryButton->setObjectName("retryOperationButton");
     auto *clearButton = new QPushButton("Clear finished", panel);
     clearButton->setObjectName("clearFinishedOperationsButton");
     controls->addWidget(cancelButton);
+    controls->addWidget(retryButton);
     controls->addWidget(clearButton);
     controls->addStretch();
     layout->addLayout(controls);
@@ -107,6 +110,42 @@ void MainWindow::createOperationsDock()
         } else if (!m_operationQueue->cancel(id)) {
             QMessageBox::information(this, "File Operations",
                 "Only queued or currently running operations can be cancelled.");
+        }
+    });
+    connect(retryButton, &QPushButton::clicked, this, [this] {
+        const int row = m_operationsTable->currentRow();
+        if (row < 0 || !m_operationsTable->item(row, 0))
+            return;
+        const quint64 id = m_operationsTable->item(row, 0)->data(Qt::UserRole).toULongLong();
+        const auto task = m_operationQueue->task(id);
+        if (task.state != FileOperationQueue::State::Failed
+            && task.state != FileOperationQueue::State::Cancelled) {
+            QMessageBox::information(this, "File Operations",
+                "Select a failed or cancelled operation to retry.");
+            return;
+        }
+        if (m_operationQueue->activeTaskId() != 0) {
+            QMessageBox::information(this, "File Operations",
+                "Wait for the active operation to finish before retrying.");
+            return;
+        }
+        if (!m_operationQueue->retry(id))
+            return;
+        switch (task.type) {
+        case FileOperationQueue::Type::Copy:
+            startAsyncCopy(task.source, task.destination, id);
+            break;
+        case FileOperationQueue::Type::Move:
+            startAsyncMove(task.source, task.destination, id);
+            break;
+        case FileOperationQueue::Type::Hash:
+            startAsyncHash(task.source, id);
+            break;
+        case FileOperationQueue::Type::Delete:
+            QMessageBox::information(this, "File Operations",
+                "Retry for delete operations is not available yet.");
+            m_operationQueue->cancel(id);
+            break;
         }
     });
     connect(clearButton, &QPushButton::clicked, this, [this] {
@@ -447,13 +486,14 @@ void MainWindow::showContextMenu(const QPoint &position)
 }
 
 
-void MainWindow::startAsyncCopy(const QString &source, const QString &destination)
+void MainWindow::startAsyncCopy(const QString &source, const QString &destination, quint64 existingTaskId)
 {
     if (m_operationQueue->activeTaskId() != 0) {
         QMessageBox::information(this, "File Operations", "Another file operation is currently running.");
         return;
     }
-    m_copyTaskId = m_operationQueue->enqueue(FileOperationQueue::Type::Copy, source, destination);
+    m_copyTaskId = existingTaskId ? existingTaskId
+        : m_operationQueue->enqueue(FileOperationQueue::Type::Copy, source, destination);
     m_operationQueue->startNext();
     if (m_copyThread && m_copyThread->isRunning()) {
         QMessageBox::information(this, "Copy file", "A copy operation is already running.");
@@ -515,13 +555,14 @@ void MainWindow::startAsyncCopy(const QString &source, const QString &destinatio
     dialog->show();
 }
 
-void MainWindow::startAsyncMove(const QString &source, const QString &destination)
+void MainWindow::startAsyncMove(const QString &source, const QString &destination, quint64 existingTaskId)
 {
     if (m_operationQueue->activeTaskId() != 0) {
         QMessageBox::information(this, "File Operations", "Another file operation is currently running.");
         return;
     }
-    m_moveTaskId = m_operationQueue->enqueue(FileOperationQueue::Type::Move, source, destination);
+    m_moveTaskId = existingTaskId ? existingTaskId
+        : m_operationQueue->enqueue(FileOperationQueue::Type::Move, source, destination);
     m_operationQueue->startNext();
     if (m_moveThread && m_moveThread->isRunning()) {
         QMessageBox::information(this, "Move item", "A move operation is already running.");
@@ -602,7 +643,7 @@ void MainWindow::calculateSelectedHash()
     startAsyncHash(path);
 }
 
-void MainWindow::startAsyncHash(const QString &filePath)
+void MainWindow::startAsyncHash(const QString &filePath, quint64 existingTaskId)
 {
     if (!QFileInfo(filePath).isFile()) {
         QMessageBox::information(this, "SHA-256", "Select a regular file to calculate its hash.");
@@ -612,7 +653,8 @@ void MainWindow::startAsyncHash(const QString &filePath)
         QMessageBox::information(this, "File Operations", "Another file operation is currently running.");
         return;
     }
-    m_hashTaskId = m_operationQueue->enqueue(FileOperationQueue::Type::Hash, filePath);
+    m_hashTaskId = existingTaskId ? existingTaskId
+        : m_operationQueue->enqueue(FileOperationQueue::Type::Hash, filePath);
     m_operationQueue->startNext();
     if (m_hashThread && m_hashThread->isRunning()) {
         QMessageBox::information(this, "SHA-256", "A hash operation is already running.");
