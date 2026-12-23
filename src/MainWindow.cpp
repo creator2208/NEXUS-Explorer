@@ -237,7 +237,7 @@ void MainWindow::addTab(const QString &path)
     view->setModel(m_fileModel);
     view->setRootIndex(m_fileModel->index(path));
     view->setSelectionBehavior(QAbstractItemView::SelectRows);
-    view->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    view->setSelectionMode(QAbstractItemView::SingleSelection);
     view->setAlternatingRowColors(true);
     view->setSortingEnabled(true);
     view->horizontalHeader()->setStretchLastSection(true);
