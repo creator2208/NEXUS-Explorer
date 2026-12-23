@@ -31,6 +31,8 @@ public:
     bool updateProgress(quint64 id, qint64 processedBytes, qint64 totalBytes);
     bool finish(quint64 id, bool success, const QString &error = {});
     bool cancel(quint64 id);
+    bool retry(quint64 id);
+    int clearFinished();
     QList<Task> tasks() const;
     Task task(quint64 id) const;
     quint64 activeTaskId() const;
