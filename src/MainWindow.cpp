@@ -98,7 +98,7 @@ void MainWindow::createUi()
                     ? FileOperations::createDirectory(target, &error)
                     : FileOperations::createFile(target, &error);
                 if (!success) QMessageBox::warning(this, name, error);
-                m_fileModel->refresh();
+
             } else if (name == "Copy file" || name == "Move item" || name == "Delete item") {
                 auto *view = qobject_cast<QTableView *>(m_tabs->currentWidget());
                 if (!view || view->selectionModel()->selectedRows().isEmpty()) {
@@ -123,7 +123,7 @@ void MainWindow::createUi()
                         : FileOperations::movePath(source, destination, &error);
                 }
                 if (!success) QMessageBox::warning(this, name, error);
-                m_fileModel->refresh();
+
             }
         });
     }
@@ -167,7 +167,6 @@ void MainWindow::createUi()
     });
     connect(m_search, &QLineEdit::returnPressed, this, [this] {
         const QString term = m_search->text().trimmed();
-        if (term.isEmpty()) { navigate(m_currentPath); return; }
         auto *view = qobject_cast<QTableView *>(m_tabs->currentWidget());
         if (!view) return;
         for (int row = 0; row < view->model()->rowCount(); ++row) {
@@ -214,7 +213,14 @@ void MainWindow::navigate(const QString &path, bool recordHistory)
         m_historyIndex = m_history.size() - 1;
     }
     m_address->setText(absolute);
-    addTab(absolute);
+    if (auto *view = qobject_cast<QTableView *>(m_tabs->currentWidget())) {
+        view->setRootIndex(m_fileModel->index(absolute));
+        const QString tabName = QFileInfo(absolute).fileName().isEmpty()
+            ? absolute : QFileInfo(absolute).fileName();
+        m_tabs->setTabText(m_tabs->currentIndex(), tabName);
+    } else {
+        addTab(absolute);
+    }
     m_status->setText(absolute);
 }
 
