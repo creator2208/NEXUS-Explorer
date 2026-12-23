@@ -19,6 +19,11 @@ private slots:
     void rejectsSymbolicLinkCopy();
     void rejectsCopyIntoSource();
     void rejectsMoveIntoSource();
+    void rejectsEmptyPaths();
+    void refusesFilesystemRootRemoval();
+    void refusesFilesystemRootCopy();
+    void movesDirectoryTree();
+    void removesDirectoryTree();
 };
 
 void FileOperationsTest::createsFile()
@@ -141,6 +146,59 @@ void FileOperationsTest::rejectsMoveIntoSource()
     QVERIFY(QDir().mkpath(source));
     QString error;
     QVERIFY(!FileOperations::movePath(source, QDir(source).filePath("child"), &error));
+}
+
+void FileOperationsTest::rejectsEmptyPaths()
+{
+    QString error;
+    QVERIFY(!FileOperations::createFile(QString(), &error));
+    QVERIFY(!error.isEmpty());
+    QVERIFY(!FileOperations::copyPath(QString(), QStringLiteral("target"), &error));
+    QVERIFY(!FileOperations::movePath(QStringLiteral("source"), QString(), &error));
+    QVERIFY(!FileOperations::removePath(QString(), &error));
+}
+
+void FileOperationsTest::refusesFilesystemRootRemoval()
+{
+    QString error;
+    QVERIFY(!FileOperations::removePath(QDir::rootPath(), &error));
+    QVERIFY(!error.isEmpty());
+}
+
+void FileOperationsTest::refusesFilesystemRootCopy()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QString error;
+    QVERIFY(!FileOperations::copyPath(QDir::rootPath(), dir.filePath("root-copy"), &error));
+    QVERIFY(!error.isEmpty());
+}
+
+void FileOperationsTest::movesDirectoryTree()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = dir.filePath("old-folder");
+    QVERIFY(QDir().mkpath(QDir(source).filePath("child")));
+    QFile file(QDir(source).filePath("child/item.txt"));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.close();
+    const QString destination = dir.filePath("new-folder");
+    QString error;
+    QVERIFY2(FileOperations::movePath(source, destination, &error), qPrintable(error));
+    QVERIFY(QFileInfo::exists(QDir(destination).filePath("child/item.txt")));
+    QVERIFY(!QFileInfo::exists(source));
+}
+
+void FileOperationsTest::removesDirectoryTree()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("folder");
+    QVERIFY(QDir().mkpath(QDir(path).filePath("child")));
+    QString error;
+    QVERIFY2(FileOperations::removePath(path, &error), qPrintable(error));
+    QVERIFY(!QFileInfo::exists(path));
 }
 
 QTEST_GUILESS_MAIN(FileOperationsTest)
