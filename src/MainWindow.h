@@ -20,7 +20,7 @@ public:
 private:
     void createUi();
     void createDeveloperDock();
-    void navigate(const QString &path);
+    void navigate(const QString &path, bool recordHistory = true);
     void addTab(const QString &path);
     void showContextMenu(const QPoint &position);
     void calculateSelectedHash();
@@ -38,4 +38,6 @@ protected:
     QLineEdit *m_search = nullptr;
     QLabel *m_status = nullptr;
     QString m_currentPath;
+    QStringList m_history;
+    int m_historyIndex = -1;
 };
