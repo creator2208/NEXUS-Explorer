@@ -195,10 +195,24 @@ void MainWindow::createUi()
     setCentralWidget(central);
 
     connect(back, &QPushButton::clicked, this, [this] {
-        if (m_historyIndex > 0) navigate(m_history.at(--m_historyIndex), false);
+        auto *view = qobject_cast<QTableView *>(m_tabs->currentWidget());
+        if (!view) return;
+        QStringList history = view->property("navigationHistory").toStringList();
+        int index = view->property("navigationHistoryIndex").toInt();
+        if (index <= 0 || index >= history.size()) return;
+        --index;
+        view->setProperty("navigationHistoryIndex", index);
+        navigate(history.at(index), false);
     });
     connect(forward, &QPushButton::clicked, this, [this] {
-        if (m_historyIndex + 1 < m_history.size()) navigate(m_history.at(++m_historyIndex), false);
+        auto *view = qobject_cast<QTableView *>(m_tabs->currentWidget());
+        if (!view) return;
+        const QStringList history = view->property("navigationHistory").toStringList();
+        int index = view->property("navigationHistoryIndex").toInt();
+        if (index < 0 || index + 1 >= history.size()) return;
+        ++index;
+        view->setProperty("navigationHistoryIndex", index);
+        navigate(history.at(index), false);
     });
     connect(up, &QPushButton::clicked, this, [this] { navigate(QDir(m_currentPath).absoluteFilePath("..")); });
     connect(m_address, &QLineEdit::returnPressed, this, [this] { navigate(m_address->text()); });
@@ -239,6 +253,8 @@ void MainWindow::addTab(const QString &path)
     connect(view, &QWidget::customContextMenuRequested, this, &MainWindow::showContextMenu);
     const QString absolutePath = QDir(path).absolutePath();
     view->setProperty("directoryPath", absolutePath);
+    view->setProperty("navigationHistory", QStringList{absolutePath});
+    view->setProperty("navigationHistoryIndex", 0);
     const int index = m_tabs->addTab(view, QFileInfo(absolutePath).fileName().isEmpty()
         ? absolutePath : QFileInfo(absolutePath).fileName());
     m_tabs->setCurrentIndex(index);
@@ -252,13 +268,16 @@ void MainWindow::navigate(const QString &path, bool recordHistory)
         return;
     }
     m_currentPath = absolute;
-    if (recordHistory) {
-        while (m_history.size() > m_historyIndex + 1) m_history.removeLast();
-        if (m_history.isEmpty() || m_history.last() != absolute) m_history.append(absolute);
-        m_historyIndex = m_history.size() - 1;
-    }
-    m_address->setText(absolute);
     if (auto *view = qobject_cast<QTableView *>(m_tabs->currentWidget())) {
+        QStringList history = view->property("navigationHistory").toStringList();
+        int historyIndex = view->property("navigationHistoryIndex").toInt();
+        if (recordHistory) {
+            while (history.size() > historyIndex + 1) history.removeLast();
+            if (history.isEmpty() || history.last() != absolute) history.append(absolute);
+            historyIndex = history.size() - 1;
+            view->setProperty("navigationHistory", history);
+            view->setProperty("navigationHistoryIndex", historyIndex);
+        }
         view->setRootIndex(m_fileModel->index(absolute));
         view->setProperty("directoryPath", absolute);
         const QString tabName = QFileInfo(absolute).fileName().isEmpty()
