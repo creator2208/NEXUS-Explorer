@@ -34,9 +34,9 @@ private:
     void addTab(const QString &path);
     void showContextMenu(const QPoint &position);
     void calculateSelectedHash();
-    void startAsyncHash(const QString &filePath);
-    void startAsyncMove(const QString &source, const QString &destination);
-    void startAsyncCopy(const QString &source, const QString &destination);
+    void startAsyncHash(const QString &filePath, quint64 existingTaskId = 0);
+    void startAsyncMove(const QString &source, const QString &destination, quint64 existingTaskId = 0);
+    void startAsyncCopy(const QString &source, const QString &destination, quint64 existingTaskId = 0);
     void launchTerminal();
     void runGitStatus();
     void setDarkTheme(bool enabled);
