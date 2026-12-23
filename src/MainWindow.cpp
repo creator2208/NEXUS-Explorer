@@ -380,7 +380,7 @@ void MainWindow::startAsyncCopy(const QString &source, const QString &destinatio
             return;
         }
         dialog->setRange(0, 1000);
-        const int value = static_cast<int>((copied * 1000) / total);
+        const int value = static_cast<int>((static_cast<long double>(copied) * 1000.0L) / total);
         dialog->setValue(qBound(0, value, 1000));
         dialog->setLabelText(QString("Copying... %1 / %2 bytes")
             .arg(copied).arg(total));
