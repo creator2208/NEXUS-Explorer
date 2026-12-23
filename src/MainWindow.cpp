@@ -69,10 +69,12 @@ void MainWindow::createUi()
     auto *forward = new QPushButton("→", central);
     auto *up = new QPushButton("↑", central);
     m_address = new QLineEdit(central);
+    m_address->setObjectName("addressBar");
     m_address->setPlaceholderText("Enter a path");
     m_search = new QLineEdit(central);
     m_search->setPlaceholderText("Search this folder");
     auto *newTab = new QPushButton("+", central);
+    newTab->setObjectName("newTabButton");
     top->addWidget(back); top->addWidget(forward); top->addWidget(up);
     top->addWidget(m_address, 4); top->addWidget(m_search, 2); top->addWidget(newTab);
     layout->addLayout(top);
@@ -163,6 +165,7 @@ void MainWindow::createUi()
     m_sidebar->setMinimumWidth(210);
 
     m_tabs = new QTabWidget(splitter);
+    m_tabs->setObjectName("directoryTabs");
     m_tabs->setTabsClosable(true);
     m_tabs->setMovable(true);
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, [this](int index) {
