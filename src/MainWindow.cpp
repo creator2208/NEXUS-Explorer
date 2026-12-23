@@ -580,7 +580,7 @@ void MainWindow::startAsyncMove(const QString &source, const QString &destinatio
     auto *dialog = new QProgressDialog("Preparing move...", "Cancel", 0, 1000, this);
     dialog->setObjectName("moveProgressDialog");
     dialog->setWindowTitle("NEXUS Explorer — Move");
-    dialog->setWindowModality(Qt::WindowModal);
+    dialog->setWindowModality(Qt::NonModal);
     dialog->setMinimumDuration(0);
     dialog->setAutoClose(false);
     dialog->setAutoReset(false);
@@ -705,7 +705,7 @@ void MainWindow::startAsyncHash(const QString &filePath, quint64 existingTaskId)
     auto *dialog = new QProgressDialog("Preparing SHA-256...", "Cancel", 0, 1000, this);
     dialog->setObjectName("hashProgressDialog");
     dialog->setWindowTitle("NEXUS Explorer — SHA-256");
-    dialog->setWindowModality(Qt::WindowModal);
+    dialog->setWindowModality(Qt::NonModal);
     dialog->setMinimumDuration(0);
     dialog->setAutoClose(false);
     dialog->setAutoReset(false);
