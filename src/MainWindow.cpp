@@ -76,6 +76,32 @@ void MainWindow::createUi()
     top->addWidget(m_address, 4); top->addWidget(m_search, 2); top->addWidget(newTab);
     layout->addLayout(top);
 
+    back->setToolTip("Back (Alt+Left)");
+    forward->setToolTip("Forward (Alt+Right)");
+    up->setObjectName("upButton");
+    up->setToolTip("Up one folder (Alt+Up)");
+    m_search->setObjectName("searchBar");
+
+    auto addNavigationShortcut = [this](const QString &name, const QKeySequence &sequence,
+                                        const QString &objectName, std::function<void()> callback) {
+        auto *action = new QAction(name, this);
+        action->setObjectName(objectName);
+        action->setShortcut(sequence);
+        action->setShortcutContext(Qt::WindowShortcut);
+        addAction(action);
+        connect(action, &QAction::triggered, this, std::move(callback));
+    };
+    addNavigationShortcut("Navigate back", QKeySequence(Qt::ALT | Qt::Key_Left),
+                          "navigateBackAction", [back] { back->click(); });
+    addNavigationShortcut("Navigate forward", QKeySequence(Qt::ALT | Qt::Key_Right),
+                          "navigateForwardAction", [forward] { forward->click(); });
+    addNavigationShortcut("Navigate up", QKeySequence(Qt::ALT | Qt::Key_Up),
+                          "navigateUpAction", [up] { up->click(); });
+    addNavigationShortcut("Focus address bar", QKeySequence(Qt::CTRL | Qt::Key_L),
+                          "focusAddressAction", [this] { m_address->setFocus(); m_address->selectAll(); });
+    addNavigationShortcut("Focus search", QKeySequence(Qt::CTRL | Qt::Key_F),
+                          "focusSearchAction", [this] { m_search->setFocus(); m_search->selectAll(); });
+
     auto *toolbar = new QToolBar("Explorer commands", central);
     toolbar->setMovable(false);
     for (const QString &name : {"New folder", "New file", "Copy file", "Move item", "Delete item", "Copy path", "Terminal", "Git status", "Hash file", "Theme"}) {
