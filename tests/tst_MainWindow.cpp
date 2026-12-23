@@ -1,10 +1,11 @@
 #include "MainWindow.h"
 #include "CopyWorker.h"
+#include "HashWorker.h"
 
 #include <QAction>
 #include <QDir>
 #include <QFile>
-#include <QFileInfo>
+#include <QFileInfo>\n#include <QCryptographicHash>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTabWidget>
@@ -23,6 +24,8 @@ private slots:
     void navigationShortcutsAreRegistered();
     void copyWorkerCompletesAndReportsProgress();
     void copyWorkerHonorsPreRunCancellation();
+    void hashWorkerReturnsSha256AndProgress();
+    void hashWorkerHonorsCancellation();
 };
 
 void MainWindowTest::tabsKeepIndependentDirectories()
