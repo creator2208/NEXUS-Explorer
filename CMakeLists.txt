@@ -39,4 +39,16 @@ if(BUILD_TESTING)
     target_link_libraries(tst_FileOperations PRIVATE Qt6::Test Qt6::Widgets)
     target_include_directories(tst_FileOperations PRIVATE src)
     add_test(NAME FileOperations COMMAND tst_FileOperations)
+
+    qt_add_executable(tst_MainWindow
+        tests/tst_MainWindow.cpp
+        src/MainWindow.cpp
+        src/MainWindow.h
+        src/FileOperations.cpp
+        src/FileOperations.h
+    )
+    target_link_libraries(tst_MainWindow PRIVATE Qt6::Test Qt6::Widgets)
+    target_include_directories(tst_MainWindow PRIVATE src)
+    add_test(NAME MainWindow COMMAND tst_MainWindow)
+    set_tests_properties(MainWindow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
