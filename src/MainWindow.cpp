@@ -3,6 +3,7 @@
 #include "CopyWorker.h"
 #include "HashWorker.h"
 #include "MoveWorker.h"
+#include "FileOperationQueue.h"
 
 #include <QAction>
 #include <functional>
@@ -33,6 +34,8 @@
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QTableView>
+#include <QTableWidget>
+#include <QTableWidgetItem>
 #include <QToolBar>
 #include <QTreeView>
 #include <QVBoxLayout>
@@ -52,6 +55,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_fileModel->setRootPath(QDir::rootPath());
     createUi();
     createDeveloperDock();
+    createOperationsDock();
     const QString savedDirectory = settings.value("navigation/lastDirectory").toString();
     const QString startupDirectory = QFileInfo(savedDirectory).isDir()
         ? savedDirectory : QStandardPaths::writableLocation(QStandardPaths::HomeLocation);
@@ -368,7 +372,7 @@ void MainWindow::startAsyncCopy(const QString &source, const QString &destinatio
     connect(m_copyThread, &QThread::started, m_copyWorker, &CopyWorker::run);
     connect(dialog, &QProgressDialog::canceled, this, [worker = m_copyWorker] { worker->cancel(); });
     connect(m_copyWorker, &CopyWorker::progressChanged, this,
-            [dialog](qint64 copied, qint64 total) {
+            [this, dialog](qint64 copied, qint64 total) {\n        m_operationQueue->updateProgress(m_copyTaskId, copied, total);
         if (total <= 0) {
             dialog->setRange(0, 0);
             dialog->setLabelText("Copying empty files and directory entries...");
@@ -430,7 +434,7 @@ void MainWindow::startAsyncMove(const QString &source, const QString &destinatio
         worker->cancel();
     });
     connect(m_moveWorker, &MoveWorker::progressChanged, this,
-            [dialog](qint64 processed, qint64 total) {
+            [this, dialog](qint64 processed, qint64 total) {\n        m_operationQueue->updateProgress(m_moveTaskId, processed, total);
         if (total <= 0) {
             dialog->setRange(0, 0);
             dialog->setLabelText("Moving empty files and directory entries...");
@@ -513,7 +517,7 @@ void MainWindow::startAsyncHash(const QString &filePath)
         worker->cancel();
     });
     connect(m_hashWorker, &HashWorker::progressChanged, this,
-            [dialog](qint64 processed, qint64 total) {
+            [this, dialog](qint64 processed, qint64 total) {\n        m_operationQueue->updateProgress(m_hashTaskId, processed, total);
         if (total <= 0) {
             dialog->setRange(0, 0);
             dialog->setLabelText("Hashing empty file...");
