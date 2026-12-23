@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include <QDir>
+#include <QFileInfo>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTabWidget>
@@ -14,6 +15,7 @@ class MainWindowTest final : public QObject
     Q_OBJECT
 private slots:
     void tabsKeepIndependentDirectories();
+    void navigationHistoryIsIndependentPerTab();
 };
 
 void MainWindowTest::tabsKeepIndependentDirectories()
@@ -54,6 +56,42 @@ void MainWindowTest::tabsKeepIndependentDirectories()
     QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(first.path()));
     QCOMPARE(QDir::cleanPath(model->filePath(firstView->rootIndex())),
              QDir::cleanPath(first.path()));
+}
+
+void MainWindowTest::navigationHistoryIsIndependentPerTab()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString first = root.filePath("first");
+    const QString firstChild = QDir(first).filePath("child");
+    const QString second = root.filePath("second");
+    QVERIFY(QDir().mkpath(firstChild));
+    QVERIFY(QDir().mkpath(second));
+
+    MainWindow window;
+    auto *tabs = window.findChild<QTabWidget *>("directoryTabs");
+    auto *address = window.findChild<QLineEdit *>("addressBar");
+    auto *back = window.findChild<QPushButton *>("backButton");
+    auto *newTab = window.findChild<QPushButton *>("newTabButton");
+    QVERIFY(tabs && address && back && newTab);
+
+    address->setText(first);
+    QVERIFY(QMetaObject::invokeMethod(address, "returnPressed", Qt::DirectConnection));
+    address->setText(firstChild);
+    QVERIFY(QMetaObject::invokeMethod(address, "returnPressed", Qt::DirectConnection));
+    QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(firstChild));
+
+    newTab->click();
+    address->setText(second);
+    QVERIFY(QMetaObject::invokeMethod(address, "returnPressed", Qt::DirectConnection));
+    QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(second));
+
+    back->click();
+    QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(root.path()));
+    tabs->setCurrentIndex(0);
+    QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(firstChild));
+    back->click();
+    QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(first));
 }
 
 QTEST_MAIN(MainWindowTest)
