@@ -352,6 +352,12 @@ void MainWindow::showContextMenu(const QPoint &position)
 
 void MainWindow::startAsyncCopy(const QString &source, const QString &destination)
 {
+    if (m_operationQueue->activeTaskId() != 0) {
+        QMessageBox::information(this, "File Operations", "Another file operation is currently running.");
+        return;
+    }
+    m_copyTaskId = m_operationQueue->enqueue(FileOperationQueue::Type::Copy, source, destination);
+    m_operationQueue->startNext();
     if (m_copyThread && m_copyThread->isRunning()) {
         QMessageBox::information(this, "Copy file", "A copy operation is already running.");
         return;
@@ -372,7 +378,8 @@ void MainWindow::startAsyncCopy(const QString &source, const QString &destinatio
     connect(m_copyThread, &QThread::started, m_copyWorker, &CopyWorker::run);
     connect(dialog, &QProgressDialog::canceled, this, [worker = m_copyWorker] { worker->cancel(); });
     connect(m_copyWorker, &CopyWorker::progressChanged, this,
-            [this, dialog](qint64 copied, qint64 total) {\n        m_operationQueue->updateProgress(m_copyTaskId, copied, total);
+            [this, dialog](qint64 copied, qint64 total) {
+        m_operationQueue->updateProgress(m_copyTaskId, copied, total);
         if (total <= 0) {
             dialog->setRange(0, 0);
             dialog->setLabelText("Copying empty files and directory entries...");
@@ -386,6 +393,7 @@ void MainWindow::startAsyncCopy(const QString &source, const QString &destinatio
     });
     connect(m_copyWorker, &CopyWorker::finished, this,
             [this, dialog](bool success, const QString &error) {
+        m_operationQueue->finish(m_copyTaskId, success, error);
         dialog->reset();
         dialog->deleteLater();
         if (success) {
@@ -412,6 +420,12 @@ void MainWindow::startAsyncCopy(const QString &source, const QString &destinatio
 
 void MainWindow::startAsyncMove(const QString &source, const QString &destination)
 {
+    if (m_operationQueue->activeTaskId() != 0) {
+        QMessageBox::information(this, "File Operations", "Another file operation is currently running.");
+        return;
+    }
+    m_moveTaskId = m_operationQueue->enqueue(FileOperationQueue::Type::Move, source, destination);
+    m_operationQueue->startNext();
     if (m_moveThread && m_moveThread->isRunning()) {
         QMessageBox::information(this, "Move item", "A move operation is already running.");
         return;
@@ -434,7 +448,8 @@ void MainWindow::startAsyncMove(const QString &source, const QString &destinatio
         worker->cancel();
     });
     connect(m_moveWorker, &MoveWorker::progressChanged, this,
-            [this, dialog](qint64 processed, qint64 total) {\n        m_operationQueue->updateProgress(m_moveTaskId, processed, total);
+            [this, dialog](qint64 processed, qint64 total) {
+        m_operationQueue->updateProgress(m_moveTaskId, processed, total);
         if (total <= 0) {
             dialog->setRange(0, 0);
             dialog->setLabelText("Moving empty files and directory entries...");
@@ -448,6 +463,7 @@ void MainWindow::startAsyncMove(const QString &source, const QString &destinatio
     });
     connect(m_moveWorker, &MoveWorker::finished, this,
             [this, dialog](bool success, const QString &error) {
+        m_operationQueue->finish(m_moveTaskId, success, error);
         dialog->reset();
         dialog->deleteLater();
         m_moveWorker = nullptr;
@@ -491,6 +507,12 @@ void MainWindow::calculateSelectedHash()
 
 void MainWindow::startAsyncHash(const QString &filePath)
 {
+    if (m_operationQueue->activeTaskId() != 0) {
+        QMessageBox::information(this, "File Operations", "Another file operation is currently running.");
+        return;
+    }
+    m_hashTaskId = m_operationQueue->enqueue(FileOperationQueue::Type::Hash, filePath);
+    m_operationQueue->startNext();
     if (!QFileInfo(filePath).isFile()) {
         QMessageBox::information(this, "SHA-256", "Select a regular file to calculate its hash.");
         return;
@@ -517,7 +539,8 @@ void MainWindow::startAsyncHash(const QString &filePath)
         worker->cancel();
     });
     connect(m_hashWorker, &HashWorker::progressChanged, this,
-            [this, dialog](qint64 processed, qint64 total) {\n        m_operationQueue->updateProgress(m_hashTaskId, processed, total);
+            [this, dialog](qint64 processed, qint64 total) {
+        m_operationQueue->updateProgress(m_hashTaskId, processed, total);
         if (total <= 0) {
             dialog->setRange(0, 0);
             dialog->setLabelText("Hashing empty file...");
@@ -531,6 +554,7 @@ void MainWindow::startAsyncHash(const QString &filePath)
     });
     connect(m_hashWorker, &HashWorker::finished, this,
             [this, dialog, filePath](bool success, const QString &digest, const QString &error) {
+        m_operationQueue->finish(m_hashTaskId, success, error);
         dialog->reset();
         dialog->deleteLater();
         m_hashWorker = nullptr;
