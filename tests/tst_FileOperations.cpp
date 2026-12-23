@@ -26,6 +26,9 @@ private slots:
     void removesDirectoryTree();
     void rejectsDirectoryCopyCollision();
     void reportsMissingSource();
+    void copiesFileWithProgress();
+    void cancelsCopyAndRemovesPartialFile();
+    void copiesDirectoryWithProgress();
 };
 
 void FileOperationsTest::createsFile()
@@ -223,6 +226,88 @@ void FileOperationsTest::reportsMissingSource()
     QString error;
     QVERIFY(!FileOperations::copyPath(dir.filePath("missing"), dir.filePath("out"), &error));
     QVERIFY(!error.isEmpty());
+}
+
+
+void FileOperationsTest::copiesFileWithProgress()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = dir.filePath("large.bin");
+    const QString destination = dir.filePath("large-copy.bin");
+    QByteArray payload(3 * 1024 * 1024 + 17, 'N');
+    QFile input(source);
+    QVERIFY(input.open(QIODevice::WriteOnly));
+    QCOMPARE(input.write(payload), qint64(payload.size()));
+    input.close();
+
+    qint64 lastCopied = -1;
+    qint64 reportedTotal = -1;
+    int updates = 0;
+    QString error;
+    const bool ok = FileOperations::copyPathWithProgress(
+        source, destination,
+        [&](qint64 copied, qint64 total) {
+            QVERIFY(copied >= lastCopied);
+            QVERIFY(total == payload.size());
+            lastCopied = copied;
+            reportedTotal = total;
+            ++updates;
+            return true;
+        }, &error);
+    QVERIFY2(ok, qPrintable(error));
+    QVERIFY(updates >= 3);
+    QCOMPARE(lastCopied, reportedTotal);
+    QFile output(destination);
+    QVERIFY(output.open(QIODevice::ReadOnly));
+    QCOMPARE(output.readAll(), payload);
+}
+
+void FileOperationsTest::cancelsCopyAndRemovesPartialFile()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = dir.filePath("source.bin");
+    const QString destination = dir.filePath("cancelled.bin");
+    QFile input(source);
+    QVERIFY(input.open(QIODevice::WriteOnly));
+    QVERIFY(input.write(QByteArray(4 * 1024 * 1024, 'X')) > 0);
+    input.close();
+
+    QString error;
+    const bool ok = FileOperations::copyPathWithProgress(
+        source, destination,
+        [](qint64 copied, qint64) { return copied == 0; }, &error);
+    QVERIFY(!ok);
+    QVERIFY(error.contains("cancelled", Qt::CaseInsensitive));
+    QVERIFY(!QFileInfo::exists(destination));
+}
+
+void FileOperationsTest::copiesDirectoryWithProgress()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString source = dir.filePath("source");
+    QVERIFY(QDir().mkpath(QDir(source).filePath("nested")));
+    QFile file(QDir(source).filePath("nested/data.bin"));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(QByteArray(1024 * 1024, 'D')), qint64(1024 * 1024));
+    file.close();
+
+    qint64 lastCopied = -1;
+    QString error;
+    const QString destination = dir.filePath("destination");
+    const bool ok = FileOperations::copyPathWithProgress(
+        source, destination,
+        [&](qint64 copied, qint64 total) {
+            QVERIFY(copied >= lastCopied);
+            QVERIFY(total == 1024 * 1024);
+            lastCopied = copied;
+            return true;
+        }, &error);
+    QVERIFY2(ok, qPrintable(error));
+    QCOMPARE(lastCopied, qint64(1024 * 1024));
+    QVERIFY(QFileInfo::exists(QDir(destination).filePath("nested/data.bin")));
 }
 
 QTEST_GUILESS_MAIN(FileOperationsTest)
