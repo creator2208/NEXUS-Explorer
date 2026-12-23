@@ -67,6 +67,42 @@ bool FileOperationQueue::finish(quint64 id, bool success, const QString &error)
     return true;
 }
 
+bool FileOperationQueue::retry(quint64 id)
+{
+    auto it = m_tasks.find(id);
+    if (it == m_tasks.end() || (it->state != State::Failed && it->state != State::Cancelled)
+        || m_activeId != 0)
+        return false;
+    it->state = State::Queued;
+    it->error.clear();
+    it->processedBytes = 0;
+    it->totalBytes = 0;
+    emit taskUpdated(id);
+    emit queueChanged();
+    return true;
+}
+
+int FileOperationQueue::clearFinished()
+{
+    if (m_activeId != 0)
+        return 0;
+    int removed = 0;
+    for (auto it = m_order.begin(); it != m_order.end();) {
+        const auto taskIt = m_tasks.constFind(*it);
+        if (taskIt != m_tasks.cend() && taskIt->state != State::Queued
+            && taskIt->state != State::Running) {
+            m_tasks.remove(*it);
+            it = m_order.erase(it);
+            ++removed;
+        } else {
+            ++it;
+        }
+    }
+    if (removed > 0)
+        emit queueChanged();
+    return removed;
+}
+
 bool FileOperationQueue::cancel(quint64 id)
 {
     auto it = m_tasks.find(id);
