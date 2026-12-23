@@ -13,6 +13,8 @@
 #include <QPushButton>
 #include <QTabWidget>
 #include <QTableView>
+#include <QTableWidget>
+#include <QDockWidget>
 #include <QTemporaryDir>
 #include <QFileSystemModel>
 #include <QtTest>
@@ -33,6 +35,7 @@ private slots:
     void moveWorkerHonorsCancellation();
     void operationQueueRunsTasksSequentially();
     void operationQueueCancelsQueuedTasks();
+    void operationsDockIsAvailable();
 };
 
 void MainWindowTest::tabsKeepIndependentDirectories()
@@ -294,6 +297,18 @@ void MainWindowTest::moveWorkerHonorsCancellation()
     QVERIFY(result.at(1).toString().contains("cancelled", Qt::CaseInsensitive));
     QVERIFY(QFileInfo::exists(source));
     QVERIFY(!QFileInfo::exists(dir.filePath("move-cancel-destination.bin")));
+}
+
+void MainWindowTest::operationsDockIsAvailable()
+{
+    MainWindow window;
+    auto *dock = window.findChild<QDockWidget *>("fileOperationsDock");
+    auto *table = window.findChild<QTableWidget *>("fileOperationsTable");
+    QVERIFY(dock);
+    QVERIFY(table);
+    QCOMPARE(table->columnCount(), 4);
+    QCOMPARE(table->horizontalHeaderItem(0)->text(), QString("Operation"));
+    QCOMPARE(table->horizontalHeaderItem(2)->text(), QString("Status"));
 }
 
 QTEST_MAIN(MainWindowTest)
