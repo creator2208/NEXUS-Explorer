@@ -72,8 +72,9 @@ void MainWindowTest::navigationHistoryIsIndependentPerTab()
     auto *tabs = window.findChild<QTabWidget *>("directoryTabs");
     auto *address = window.findChild<QLineEdit *>("addressBar");
     auto *back = window.findChild<QPushButton *>("backButton");
+    auto *forward = window.findChild<QPushButton *>("forwardButton");
     auto *newTab = window.findChild<QPushButton *>("newTabButton");
-    QVERIFY(tabs && address && back && newTab);
+    QVERIFY(tabs && address && back && forward && newTab);
 
     address->setText(first);
     QVERIFY(QMetaObject::invokeMethod(address, "returnPressed", Qt::DirectConnection));
@@ -92,6 +93,8 @@ void MainWindowTest::navigationHistoryIsIndependentPerTab()
     QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(firstChild));
     back->click();
     QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(first));
+    forward->click();
+    QCOMPARE(QDir::cleanPath(address->text()), QDir::cleanPath(firstChild));
 }
 
 QTEST_MAIN(MainWindowTest)
