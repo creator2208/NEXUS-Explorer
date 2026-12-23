@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 #include "FileOperations.h"
+#include "CopyWorker.h"
 
 #include <QAction>
 #include <functional>
@@ -22,6 +23,8 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QProcess>
+#include <QProgressDialog>
+#include <QThread>
 #include <QPushButton>
 #include <QSplitter>
 #include <QStandardPaths>
@@ -150,9 +153,11 @@ void MainWindow::createUi()
                     const QString destination = QInputDialog::getText(this, name,
                         "Enter full destination path:", QLineEdit::Normal, source + ".copy", &ok).trimmed();
                     if (!ok || destination.isEmpty()) return;
-                    success = name == "Copy file"
-                        ? FileOperations::copyPath(source, destination, &error)
-                        : FileOperations::movePath(source, destination, &error);
+                    if (name == "Copy file") {
+                        startAsyncCopy(source, destination);
+                        return;
+                    }
+                    success = FileOperations::movePath(source, destination, &error);
                 }
                 if (!success) QMessageBox::warning(this, name, error);
 
@@ -345,6 +350,62 @@ void MainWindow::showContextMenu(const QPoint &position)
     }
 }
 
+
+void MainWindow::startAsyncCopy(const QString &source, const QString &destination)
+{
+    if (m_copyThread && m_copyThread->isRunning()) {
+        QMessageBox::information(this, "Copy file", "A copy operation is already running.");
+        return;
+    }
+
+    auto *dialog = new QProgressDialog("Preparing copy...", "Cancel", 0, 1000, this);
+    dialog->setObjectName("copyProgressDialog");
+    dialog->setWindowTitle("NEXUS Explorer — Copy");
+    dialog->setWindowModality(Qt::WindowModal);
+    dialog->setMinimumDuration(0);
+    dialog->setAutoClose(false);
+    dialog->setAutoReset(false);
+
+    m_copyThread = new QThread(this);
+    m_copyWorker = new CopyWorker(source, destination);
+    m_copyWorker->moveToThread(m_copyThread);
+
+    connect(m_copyThread, &QThread::started, m_copyWorker, &CopyWorker::run);
+    connect(dialog, &QProgressDialog::canceled, m_copyWorker, &CopyWorker::cancel);
+    connect(m_copyWorker, &CopyWorker::progressChanged, this,
+            [dialog](qint64 copied, qint64 total) {
+        if (total <= 0) {
+            dialog->setRange(0, 0);
+            dialog->setLabelText("Copying empty files and directory entries...");
+            return;
+        }
+        dialog->setRange(0, 1000);
+        const int value = static_cast<int>((copied * 1000) / total);
+        dialog->setValue(qBound(0, value, 1000));
+        dialog->setLabelText(QString("Copying... %1 / %2 bytes")
+            .arg(copied).arg(total));
+    });
+    connect(m_copyWorker, &CopyWorker::finished, this,
+            [this, dialog](bool success, const QString &error) {
+        dialog->reset();
+        dialog->deleteLater();
+        if (success) {
+            m_status->setText("Copy completed.");
+        } else if (error.contains("cancelled", Qt::CaseInsensitive)) {
+            m_status->setText("Copy cancelled.");
+        } else {
+            m_status->setText("Copy failed.");
+            QMessageBox::warning(this, "Copy file", error);
+        }
+        m_copyWorker = nullptr;
+    });
+    connect(m_copyWorker, &CopyWorker::finished, m_copyThread, &QThread::quit);
+    connect(m_copyThread, &QThread::finished, m_copyWorker, &QObject::deleteLater);
+    connect(m_copyThread, &QThread::finished, m_copyThread, &QObject::deleteLater);
+    m_copyThread->start();
+    dialog->show();
+}
+
 void MainWindow::calculateSelectedHash()
 {
     auto *view = qobject_cast<QTableView *>(m_tabs->currentWidget());
@@ -446,6 +507,13 @@ void MainWindow::setDarkTheme(bool enabled)
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    if (m_copyWorker && m_copyThread && m_copyThread->isRunning()) {
+        m_copyWorker->cancel();
+        m_copyThread->quit();
+        m_copyThread->wait();
+        m_copyWorker = nullptr;
+        m_copyThread = nullptr;
+    }
     QSettings settings;
     settings.setValue("window/geometry", saveGeometry());
     settings.setValue("navigation/lastDirectory", m_currentPath);
