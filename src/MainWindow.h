@@ -5,6 +5,7 @@
 class QCloseEvent;
 class QThread;
 class CopyWorker;
+class HashWorker;
 
 class QFileSystemModel;
 class QLineEdit;
@@ -26,6 +27,7 @@ private:
     void addTab(const QString &path);
     void showContextMenu(const QPoint &position);
     void calculateSelectedHash();
+    void startAsyncHash(const QString &filePath);
     void startAsyncCopy(const QString &source, const QString &destination);
     void launchTerminal();
     void runGitStatus();
@@ -43,4 +45,6 @@ protected:
     QString m_currentPath;
     QThread *m_copyThread = nullptr;
     CopyWorker *m_copyWorker = nullptr;
+    QThread *m_hashThread = nullptr;
+    HashWorker *m_hashWorker = nullptr;
 };
