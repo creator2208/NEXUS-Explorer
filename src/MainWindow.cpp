@@ -36,6 +36,7 @@
 #include <QTableView>
 #include <QTableWidget>
 #include <QTableWidgetItem>
+#include <QAbstractItemView>
 #include <QToolBar>
 #include <QTreeView>
 #include <QVBoxLayout>
@@ -61,6 +62,70 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         ? savedDirectory : QStandardPaths::writableLocation(QStandardPaths::HomeLocation);
     navigate(startupDirectory);
     setDarkTheme(settings.value("appearance/darkTheme", true).toBool());
+}
+
+
+void MainWindow::createOperationsDock()
+{
+    m_operationQueue = new FileOperationQueue(this);
+    auto *dockWidget = new QDockWidget("File Operations", this);
+    dockWidget->setObjectName("fileOperationsDock");
+    m_operationsTable = new QTableWidget(dockWidget);
+    m_operationsTable->setObjectName("fileOperationsTable");
+    m_operationsTable->setColumnCount(4);
+    m_operationsTable->setHorizontalHeaderLabels({"Operation", "Source", "Status", "Progress"});
+    m_operationsTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    m_operationsTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    m_operationsTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    m_operationsTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    m_operationsTable->verticalHeader()->setVisible(false);
+    m_operationsTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_operationsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    dockWidget->setWidget(m_operationsTable);
+    addDockWidget(Qt::BottomDockWidgetArea, dockWidget);
+    connect(m_operationQueue, &FileOperationQueue::queueChanged,
+            this, &MainWindow::refreshOperationsTable);
+    refreshOperationsTable();
+}
+
+void MainWindow::refreshOperationsTable()
+{
+    if (!m_operationQueue || !m_operationsTable)
+        return;
+    const auto tasks = m_operationQueue->tasks();
+    m_operationsTable->setRowCount(tasks.size());
+    const auto typeText = [](FileOperationQueue::Type type) {
+        switch (type) {
+        case FileOperationQueue::Type::Copy: return QStringLiteral("Copy");
+        case FileOperationQueue::Type::Move: return QStringLiteral("Move");
+        case FileOperationQueue::Type::Hash: return QStringLiteral("SHA-256");
+        case FileOperationQueue::Type::Delete: return QStringLiteral("Delete");
+        }
+        return QStringLiteral("Unknown");
+    };
+    const auto stateText = [](FileOperationQueue::State state) {
+        switch (state) {
+        case FileOperationQueue::State::Queued: return QStringLiteral("Queued");
+        case FileOperationQueue::State::Running: return QStringLiteral("Running");
+        case FileOperationQueue::State::Completed: return QStringLiteral("Completed");
+        case FileOperationQueue::State::Failed: return QStringLiteral("Failed");
+        case FileOperationQueue::State::Cancelled: return QStringLiteral("Cancelled");
+        }
+        return QStringLiteral("Unknown");
+    };
+    for (int row = 0; row < tasks.size(); ++row) {
+        const auto &task = tasks.at(row);
+        const QString progress = task.totalBytes > 0
+            ? QString("%1 / %2 bytes").arg(task.processedBytes).arg(task.totalBytes)
+            : (task.state == FileOperationQueue::State::Running
+                   ? QStringLiteral("Working...") : QStringLiteral("—"));
+        m_operationsTable->setItem(row, 0, new QTableWidgetItem(typeText(task.type)));
+        m_operationsTable->setItem(row, 1, new QTableWidgetItem(task.source));
+        m_operationsTable->setItem(row, 2, new QTableWidgetItem(stateText(task.state)));
+        m_operationsTable->setItem(row, 3, new QTableWidgetItem(progress));
+        if (!task.error.isEmpty())
+            m_operationsTable->item(row, 2)->setToolTip(task.error);
+    }
 }
 
 void MainWindow::createUi()
@@ -517,6 +582,12 @@ void MainWindow::startAsyncHash(const QString &filePath)
         QMessageBox::information(this, "SHA-256", "Select a regular file to calculate its hash.");
         return;
     }
+    if (m_operationQueue->activeTaskId() != 0) {
+        QMessageBox::information(this, "File Operations", "Another file operation is currently running.");
+        return;
+    }
+    m_hashTaskId = m_operationQueue->enqueue(FileOperationQueue::Type::Hash, filePath);
+    m_operationQueue->startNext();
     if (m_hashThread && m_hashThread->isRunning()) {
         QMessageBox::information(this, "SHA-256", "A hash operation is already running.");
         return;
