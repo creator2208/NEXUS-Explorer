@@ -3,6 +3,8 @@
 #include <QMainWindow>
 
 class QCloseEvent;
+class QThread;
+class CopyWorker;
 
 class QFileSystemModel;
 class QLineEdit;
@@ -24,6 +26,7 @@ private:
     void addTab(const QString &path);
     void showContextMenu(const QPoint &position);
     void calculateSelectedHash();
+    void startAsyncCopy(const QString &source, const QString &destination);
     void launchTerminal();
     void runGitStatus();
     void setDarkTheme(bool enabled);
@@ -38,4 +41,6 @@ protected:
     QLineEdit *m_search = nullptr;
     QLabel *m_status = nullptr;
     QString m_currentPath;
+    QThread *m_copyThread = nullptr;
+    CopyWorker *m_copyWorker = nullptr;
 };
