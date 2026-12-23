@@ -367,6 +367,83 @@ bool FileOperations::movePath(const QString &source, const QString &destination,
     return true;
 }
 
+bool FileOperations::movePathWithProgress(const QString &source, const QString &destination,
+                                                   const CopyProgress &progress, QString *error)
+{
+    if (error) error->clear();
+    if (source.trimmed().isEmpty() || destination.trimmed().isEmpty()
+        || isFilesystemRoot(source)) {
+        setError(error, QStringLiteral("A valid non-root source and destination are required."));
+        return false;
+    }
+
+    const QFileInfo sourceInfo(source);
+    if (!sourceInfo.exists() || sourceInfo.isSymLink()) {
+        setError(error, QStringLiteral("The source must exist and must not be a symbolic link."));
+        return false;
+    }
+    if (QFileInfo::exists(destination)) {
+        setError(error, QStringLiteral("The destination already exists."));
+        return false;
+    }
+
+    const QString sourcePath = QDir::cleanPath(sourceInfo.absoluteFilePath());
+    const QString destinationPath = QDir::cleanPath(QFileInfo(destination).absoluteFilePath());
+#ifdef Q_OS_WIN
+    const bool samePath = sourcePath.compare(destinationPath, Qt::CaseInsensitive) == 0;
+#else
+    const bool samePath = sourcePath == destinationPath;
+#endif
+    if (samePath) {
+        setError(error, QStringLiteral("Source and destination must be different."));
+        return false;
+    }
+    if (sourceInfo.isDir()) {
+        const QString prefix = sourcePath.endsWith(QDir::separator())
+            ? sourcePath : sourcePath + QDir::separator();
+#ifdef Q_OS_WIN
+        const bool nested = destinationPath.startsWith(prefix, Qt::CaseInsensitive);
+#else
+        const bool nested = destinationPath.startsWith(prefix);
+#endif
+        if (nested) {
+            setError(error, QStringLiteral("A directory cannot be moved into itself."));
+            return false;
+        }
+    }
+
+    qint64 total = 0;
+    if (!calculateTreeSize(sourceInfo, total, error))
+        return false;
+    if (progress && !progress(0, total)) {
+        setError(error, QStringLiteral("Move operation was cancelled."));
+        return false;
+    }
+
+    // Same-volume rename is atomic and avoids copying file data.
+    if (QDir().rename(source, destination)) {
+        if (progress)
+            progress(total, total);
+        return true;
+    }
+
+    // Cross-volume fallback: stream-copy first, then remove the source.
+    QString copyError;
+    if (!copyPathWithProgress(sourcePath, destinationPath, progress, &copyError)) {
+        setError(error, QStringLiteral("Move failed during copy: ") + copyError);
+        return false;
+    }
+
+    QString removeError;
+    if (!removePath(sourcePath, &removeError)) {
+        QString rollbackError;
+        removePath(destinationPath, &rollbackError);
+        setError(error, QStringLiteral("Move copied the item but could not remove the source: ") + removeError);
+        return false;
+    }
+    return true;
+}
+
 bool FileOperations::removePath(const QString &path, QString *error)
 {
     if (error) error->clear();
