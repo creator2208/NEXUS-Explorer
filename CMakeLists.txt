@@ -19,6 +19,8 @@ qt_add_executable(NEXUS-Explorer WIN32
     src/CopyWorker.h
     src/HashWorker.cpp
     src/HashWorker.h
+    src/MoveWorker.cpp
+    src/MoveWorker.h
 )
 
 target_link_libraries(NEXUS-Explorer PRIVATE Qt6::Widgets)
@@ -54,6 +56,8 @@ if(BUILD_TESTING)
         src/CopyWorker.h
         src/HashWorker.cpp
         src/HashWorker.h
+        src/MoveWorker.cpp
+        src/MoveWorker.h
     )
     target_link_libraries(tst_MainWindow PRIVATE Qt6::Test Qt6::Widgets)
     target_include_directories(tst_MainWindow PRIVATE src)
