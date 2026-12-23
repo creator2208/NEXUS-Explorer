@@ -81,7 +81,37 @@ void MainWindow::createOperationsDock()
     m_operationsTable->verticalHeader()->setVisible(false);
     m_operationsTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_operationsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    dockWidget->setWidget(m_operationsTable);
+    auto *panel = new QWidget(dockWidget);
+    auto *layout = new QVBoxLayout(panel);
+    layout->setContentsMargins(4, 4, 4, 4);
+    layout->addWidget(m_operationsTable);
+    auto *controls = new QHBoxLayout;
+    auto *cancelButton = new QPushButton("Cancel selected", panel);
+    cancelButton->setObjectName("cancelOperationButton");
+    auto *clearButton = new QPushButton("Clear finished", panel);
+    clearButton->setObjectName("clearFinishedOperationsButton");
+    controls->addWidget(cancelButton);
+    controls->addWidget(clearButton);
+    controls->addStretch();
+    layout->addLayout(controls);
+    dockWidget->setWidget(panel);
+    connect(cancelButton, &QPushButton::clicked, this, [this] {
+        const int row = m_operationsTable->currentRow();
+        if (row < 0 || !m_operationsTable->item(row, 0))
+            return;
+        const quint64 id = m_operationsTable->item(row, 0)->data(Qt::UserRole).toULongLong();
+        if (id == m_operationQueue->activeTaskId()) {
+            if (m_copyTaskId == id && m_copyWorker) m_copyWorker->cancel();
+            else if (m_moveTaskId == id && m_moveWorker) m_moveWorker->cancel();
+            else if (m_hashTaskId == id && m_hashWorker) m_hashWorker->cancel();
+        } else if (!m_operationQueue->cancel(id)) {
+            QMessageBox::information(this, "File Operations",
+                "Only queued or currently running operations can be cancelled.");
+        }
+    });
+    connect(clearButton, &QPushButton::clicked, this, [this] {
+        m_operationQueue->clearFinished();
+    });
     addDockWidget(Qt::BottomDockWidgetArea, dockWidget);
     connect(m_operationQueue, &FileOperationQueue::queueChanged,
             this, &MainWindow::refreshOperationsTable);
@@ -119,7 +149,9 @@ void MainWindow::refreshOperationsTable()
             ? QString("%1 / %2 bytes").arg(task.processedBytes).arg(task.totalBytes)
             : (task.state == FileOperationQueue::State::Running
                    ? QStringLiteral("Working...") : QStringLiteral("—"));
-        m_operationsTable->setItem(row, 0, new QTableWidgetItem(typeText(task.type)));
+        auto *operationItem = new QTableWidgetItem(typeText(task.type));
+        operationItem->setData(Qt::UserRole, QVariant::fromValue<qulonglong>(task.id));
+        m_operationsTable->setItem(row, 0, operationItem);
         m_operationsTable->setItem(row, 1, new QTableWidgetItem(task.source));
         m_operationsTable->setItem(row, 2, new QTableWidgetItem(stateText(task.state)));
         m_operationsTable->setItem(row, 3, new QTableWidgetItem(progress));
@@ -572,12 +604,6 @@ void MainWindow::calculateSelectedHash()
 
 void MainWindow::startAsyncHash(const QString &filePath)
 {
-    if (m_operationQueue->activeTaskId() != 0) {
-        QMessageBox::information(this, "File Operations", "Another file operation is currently running.");
-        return;
-    }
-    m_hashTaskId = m_operationQueue->enqueue(FileOperationQueue::Type::Hash, filePath);
-    m_operationQueue->startNext();
     if (!QFileInfo(filePath).isFile()) {
         QMessageBox::information(this, "SHA-256", "Select a regular file to calculate its hash.");
         return;
