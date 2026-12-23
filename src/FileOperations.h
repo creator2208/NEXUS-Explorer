@@ -13,6 +13,8 @@ public:
     static bool copyPathWithProgress(const QString &source, const QString &destination,
                                      const CopyProgress &progress, QString *error = nullptr);
     static bool copyFile(const QString &source, const QString &destination, QString *error = nullptr);
-    static bool movePath(const QString &source, const QString &destination, QString *error = nullptr);\n    static bool movePathWithProgress(const QString &source, const QString &destination,\n                                     const CopyProgress &progress, QString *error = nullptr);
+    static bool movePath(const QString &source, const QString &destination, QString *error = nullptr);
+    static bool movePathWithProgress(const QString &source, const QString &destination,
+                                     const CopyProgress &progress, QString *error = nullptr);
     static bool removePath(const QString &path, QString *error = nullptr);
 };
