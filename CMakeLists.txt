@@ -60,6 +60,8 @@ if(BUILD_TESTING)
         src/HashWorker.h
         src/MoveWorker.cpp
         src/MoveWorker.h
+        src/FileOperationQueue.cpp
+        src/FileOperationQueue.h
     )
     target_link_libraries(tst_MainWindow PRIVATE Qt6::Test Qt6::Widgets)
     target_include_directories(tst_MainWindow PRIVATE src)
